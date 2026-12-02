@@ -5,114 +5,197 @@
 }
 
 .info{
+    min-height: 100vh;
     width: 100%;
-    height: 100vh;
-    padding-top: 10vh;
-    background-color: black;
+    padding: calc(10vh + 44px) 24px 64px;
+    background:
+        radial-gradient(900px 420px at 50% -10%, rgba(47, 135, 250, 0.16), transparent 70%),
+        #000;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.infoPanel{
+    width: 100%;
+    max-width: 760px;
+    padding: clamp(32px, 5vw, 60px);
+    background: linear-gradient(180deg, rgba(20, 20, 20, 0.98), rgba(12, 12, 12, 0.98));
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 24px;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
+}
+
+.infoIntro{
+    margin-bottom: 38px;
+}
+
+.infoEyebrow{
+    margin-bottom: 14px;
+    font-family: "DM Sans", sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    color: #2f87fa;
 }
 
 .infoHeading1{
-    height: 20vh;
-    font-size: 50px;
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: end;
-     font-family: "Inter", sans-serif;
-  font-optical-sizing: auto;
-  font-weight: 800;
-  font-style: normal;
-  color: rgba(255, 255, 255, 0.772);
-  font-style: normal;
+    margin-bottom: 16px;
+    font-family: "Inter", sans-serif;
+    font-size: clamp(36px, 5vw, 54px);
+    font-weight: 800;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    color: rgba(255, 255, 255, 0.95);
 }
 
+.infoSubtitle{
+    max-width: 58ch;
+    font-family: "DM Sans", sans-serif;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.65;
+    color: rgba(255, 255, 255, 0.55);
+}
 
-@media(max-width:600px){
+.infoForm{
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+
+.infoField{
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.infoLabel{
+    font-family: "DM Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.infoInput1{
+    width: 100%;
+    height: 62px;
+    padding: 0 18px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    background-color: #080808;
+    color: #fff;
+    font-family: "DM Sans", sans-serif;
+    font-size: 17px;
+    font-weight: 500;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.infoInput1::placeholder{
+    color: rgba(255, 255, 255, 0.28);
+}
+
+.infoInput1:hover{
+    border-color: rgba(255, 255, 255, 0.22);
+}
+
+.infoInput1:focus{
+    border-color: rgba(47, 135, 250, 0.8);
+    background-color: #0a0a0a;
+    box-shadow: 0 0 0 4px rgba(47, 135, 250, 0.12);
+}
+
+.infoInput1:focus-visible{
+    outline: 2px solid rgba(47, 135, 250, 0.9);
+    outline-offset: 2px;
+}
+
+.infoSubmitButton,
+.infoSubmitButtonLoading{
+    width: 100%;
+    height: 62px;
+    margin-top: 4px;
+    padding: 0 24px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background-color: #fff;
+    color: #000;
+    font-family: "DM Sans", sans-serif;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.infoSubmitButton:hover{
+    background-color: #ececec;
+    box-shadow: 0 10px 30px rgba(255, 255, 255, 0.08);
+    transform: translateY(-1px);
+}
+
+.infoSubmitButton:active{
+    transform: translateY(0);
+}
+
+.infoSubmitButtonLoading{
+    background-color: rgba(255, 255, 255, 0.72);
+    cursor: wait;
+}
+
+.infoHint{
+    margin-top: -6px;
+    font-family: "DM Sans", sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.6;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.34);
+}
+
+@media (max-width: 720px){
+    .info{
+        padding: calc(10vh + 28px) 16px 40px;
+    }
+
+    .infoPanel{
+        padding: 30px 22px;
+        border-radius: 18px;
+    }
+
+    .infoIntro{
+        margin-bottom: 28px;
+    }
+
     .infoHeading1{
-        font-size: 40px;
+        font-size: 36px;
+    }
+
+    .infoSubtitle{
+        font-size: 15px;
+    }
+
+    .infoForm{
+        gap: 18px;
+    }
+
+    .infoInput1,
+    .infoSubmitButton,
+    .infoSubmitButtonLoading{
+        height: 56px;
     }
 }
 
-@media(max-width:380px){
+@media (max-width: 380px){
+    .infoPanel{
+        padding: 26px 18px;
+    }
+
     .infoHeading1{
         font-size: 30px;
     }
 }
-
-
-.infoUserAcc,.infoFriendAcc{
-    font-family: "DM Sans", sans-serif;
-  font-optical-sizing: auto;
-  font-weight: 600;
-  font-style: normal;
-  font-size: 15px;
-    height: 10vh;
-    display: flex;
-    align-items: end;
-    padding: 10px;
-    color: rgba(255, 255, 255, 0.918);
-    padding-left: calc(50% - 150px);;
-}
-
-.infoInput1,.infoInput2{
-    font-family: "DM Sans", sans-serif;
-  font-optical-sizing: auto;
-  font-weight: 600;
-  font-style: normal;
-  font-size: 15px;
-    padding: 10px;
-    height: 8vh;
-    margin-left: calc(50% - 150px);
-    width: 300px;
-    border-radius: 5px;
-    border: 1px solid rgba(255, 255, 255, 0.231);
-    background-color: black;
-    color: white;
-}
-
-.infoInput1:focus{
-    border: 1px solid rgba(0, 255, 42, 0.454);
-}
-
-.infoSubmitButton{
-    font-family: "DM Sans", sans-serif;
-  font-optical-sizing: auto;
-  font-weight: 900;
-  font-style: normal;
-  font-size: 20px;
-    margin-left: calc(50% - 150px);
-    width: 300px;
-    height: 8vh;
-    background-color: rgb(255, 255, 255);
-    margin-top: 40px;
-    border-radius: 10px;
-    color: black;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    cursor: pointer;
-}
-
-
-
-.infoSubmitButtonLoading{
-    font-family: "DM Sans", sans-serif;
-  font-optical-sizing: auto;
-  font-weight: 900;
-  font-style: normal;
-  font-size: 20px;
-    margin-left: calc(50% - 150px);
-    width: 300px;
-    height: 8vh;
-    background-color: rgba(255, 255, 255, 0.806);
-    margin-top: 40px;
-    border-radius: 10px;
-    color: black;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    cursor: wait;
-    border: 1px solid rgb(255, 255, 255);
-}
-
-

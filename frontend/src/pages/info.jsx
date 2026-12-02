@@ -51,45 +51,58 @@ export default function Info(){
         <>
         <Navbar />
         <main id="main-content" className="info" tabIndex={-1}>
-            <h1 className="infoHeading1">Enter Your Details</h1>
-            <form onSubmit={handleSubmit} aria-busy={loading}>
-                <label className="infoUserAcc" htmlFor="user-handle">User CF Handle</label>
-                <input
-                    id="user-handle"
-                    name="user"
-                    type="text"
-                    className = "infoInput1"
-                    value={user}
-                    onChange={(e)=>setUser(e.target.value)}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    aria-required="true"
-                />
-                <label className="infoFriendAcc" htmlFor="friend-handle">Friend CF Handle</label>
-                <input
-                    id="friend-handle"
-                    name="friend"
-                    type="text"
-                    className = "infoInput1"
-                    value = {friend}
-                    onChange={(e)=>setFriend(e.target.value)}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    aria-required="true"
-                />
-                <button
-                    type="submit"
-                    className={`${!loading ? "infoSubmitButton":"infoSubmitButtonLoading"}`}
-                    disabled={loading}
-                >
-                    {loading ? "WORKING...":"SUBMIT"}
-                </button>
-                <span className="visually-hidden" role="status" aria-live="polite">
-                    {loading ? "Generating your analysis sheet, please wait." : ""}
-                </span>
-            </form>
+            <section className="infoPanel" aria-labelledby="info-heading">
+                <div className="infoIntro">
+                    <p className="infoEyebrow">{flag ? "EPSILON · RATING-WISE" : "DELTA · TOPIC-WISE"}</p>
+                    <h1 id="info-heading" className="infoHeading1">Build your practice sheet</h1>
+                    <p className="infoSubtitle">Enter your Codeforces handle and a friend's handle. We'll compare your submissions and build a practice sheet from problems they've solved that you haven't.</p>
+                </div>
+                <form className="infoForm" onSubmit={handleSubmit} aria-busy={loading}>
+                    <div className="infoField">
+                        <label className="infoLabel" htmlFor="user-handle">Your Codeforces handle</label>
+                        <input
+                            id="user-handle"
+                            name="user"
+                            type="text"
+                            className = "infoInput1"
+                            value={user}
+                            onChange={(e)=>setUser(e.target.value)}
+                            placeholder="e.g. tourist"
+                            autoComplete="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            aria-required="true"
+                        />
+                    </div>
+                    <div className="infoField">
+                        <label className="infoLabel" htmlFor="friend-handle">Friend or tutor handle</label>
+                        <input
+                            id="friend-handle"
+                            name="friend"
+                            type="text"
+                            className = "infoInput1"
+                            value = {friend}
+                            onChange={(e)=>setFriend(e.target.value)}
+                            placeholder="e.g. jiangly"
+                            autoComplete="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            aria-required="true"
+                        />
+                    </div>
+                    <button
+                        type="submit"
+                        className={`${!loading ? "infoSubmitButton":"infoSubmitButtonLoading"}`}
+                        disabled={loading}
+                    >
+                        {loading ? "Generating practice sheet..." : "Generate practice sheet"}
+                    </button>
+                    <p className="infoHint">Both profiles and submission histories are public. No Codeforces login is required.</p>
+                    <span className="visually-hidden" role="status" aria-live="polite">
+                        {loading ? "Generating your analysis sheet, please wait." : ""}
+                    </span>
+                </form>
+            </section>
         </main>
         </>
     )
