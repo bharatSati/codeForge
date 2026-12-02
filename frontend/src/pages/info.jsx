@@ -50,14 +50,14 @@ export default function Info(){
     return(
         <>
         <Navbar />
-        <main id="main-content" className="info" tabIndex={-1}>
-            <section className="infoPanel" aria-labelledby="info-heading">
-                <div className="infoIntro">
-                    <p className="infoEyebrow">{flag ? "EPSILON · RATING-WISE" : "DELTA · TOPIC-WISE"}</p>
-                    <h1 id="info-heading" className="infoHeading1">Build your practice sheet</h1>
-                    <p className="infoSubtitle">Enter your Codeforces handle and a friend's handle. We'll compare your submissions and build a practice sheet from problems they've solved that you haven't.</p>
-                </div>
-                <form className="infoForm" onSubmit={handleSubmit} aria-busy={loading}>
+        <main id="main-content" className="info" tabIndex={-1} aria-labelledby="info-heading">
+            <div className="infoIntro">
+                <p className="infoEyebrow">{flag ? "EPSILON · RATING-WISE" : "DELTA · TOPIC-WISE"}</p>
+                <h1 id="info-heading" className="infoHeading1">Build your practice sheet</h1>
+                <p className="infoSubtitle">Enter your handle and a friend's handle. We'll compare your Codeforces history and surface the problems they've solved that you haven't.</p>
+            </div>
+            <form className="infoForm" onSubmit={handleSubmit} aria-busy={loading}>
+                <div className="infoFields">
                     <div className="infoField">
                         <label className="infoLabel" htmlFor="user-handle">Your Codeforces handle</label>
                         <input
@@ -90,19 +90,19 @@ export default function Info(){
                             aria-required="true"
                         />
                     </div>
-                    <button
-                        type="submit"
-                        className={`${!loading ? "infoSubmitButton":"infoSubmitButtonLoading"}`}
-                        disabled={loading}
-                    >
-                        {loading ? "Generating practice sheet..." : "Generate practice sheet"}
-                    </button>
-                    <p className="infoHint">Both profiles and submission histories are public. No Codeforces login is required.</p>
-                    <span className="visually-hidden" role="status" aria-live="polite">
-                        {loading ? "Generating your analysis sheet, please wait." : ""}
-                    </span>
-                </form>
-            </section>
+                </div>
+                <button
+                    type="submit"
+                    className={`${!loading ? "infoSubmitButton":"infoSubmitButtonLoading"}`}
+                    disabled={loading}
+                >
+                    {loading ? "Generating practice sheet..." : "Generate practice sheet"}
+                </button>
+                <p className="infoHint">Both profiles and submission histories are public. No Codeforces login is required.</p>
+                <span className="visually-hidden" role="status" aria-live="polite">
+                    {loading ? "Generating your analysis sheet, please wait." : ""}
+                </span>
+            </form>
         </main>
         </>
     )

@@ -112,7 +112,7 @@ No login is required. The app has no user accounts.
 
 ### 3.2 Details form (`/enterDetails`)
 
-The form is presented in a centered, responsive panel with labelled fields and one primary action. It asks for two handles:
+The form is a minimal, centered layout with labelled fields and one primary action. It asks for two handles:
 
 - **Your Codeforces handle** — your own handle.
 - **Friend or tutor handle** — the tutor/benchmark handle.
@@ -218,7 +218,7 @@ The interface is built with keyboard and assistive-technology users in mind:
 - **Real links and buttons.** Navigation uses React Router links, form submission uses a real `<button type="submit">`, rating/topic selectors use buttons with `aria-pressed`, and top-user actions are links. No clickable `<div>` elements are used for interaction.
 - **Labelled form controls.** Both Codeforces handle inputs have associated `<label>` elements, stable `id`s, `aria-required`, autocomplete disabled, and a proper form submit flow that works with the Enter key.
 - **Keyboard support.** The mobile menu button exposes `aria-expanded` and `aria-controls`; the mobile menu is removed from the accessibility tree when closed; all controls are reachable with Tab and usable with Enter/Space.
-- **Visible focus.** A high-contrast blue focus ring is applied to links, buttons, inputs, and other focusable controls via `:focus-visible`.
+- **Visible focus.** High-contrast blue focus states are applied to links, buttons, inputs, and other focusable controls via `:focus-visible`; the form inputs use a clean animated underline instead of a boxed outline.
 - **Skip link.** A "Skip to main content" link appears on keyboard focus and targets the current page's `<main id="main-content">`.
 - **Progress and advice announcements.** Progress uses `role="status"`, loading uses an `aria-live` status message, and advice changes are announced politely.
 - **Problem-list semantics.** The problem sheet exposes table, row, column-header, and cell roles so screen readers can understand its structure.

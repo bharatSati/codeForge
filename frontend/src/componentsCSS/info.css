@@ -7,195 +7,192 @@
 .info{
     min-height: 100vh;
     width: 100%;
-    padding: calc(10vh + 44px) 24px 64px;
-    background:
-        radial-gradient(900px 420px at 50% -10%, rgba(47, 135, 250, 0.16), transparent 70%),
-        #000;
+    padding: 14vh 24px 64px;
+    background-color: #000;
     display: flex;
+    flex-direction: column;
     justify-content: center;
-    align-items: flex-start;
-}
-
-.infoPanel{
-    width: 100%;
-    max-width: 760px;
-    padding: clamp(32px, 5vw, 60px);
-    background: linear-gradient(180deg, rgba(20, 20, 20, 0.98), rgba(12, 12, 12, 0.98));
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 24px;
-    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
+    align-items: center;
 }
 
 .infoIntro{
-    margin-bottom: 38px;
+    width: 100%;
+    max-width: 720px;
+    margin-bottom: 44px;
 }
 
 .infoEyebrow{
-    margin-bottom: 14px;
+    margin-bottom: 16px;
     font-family: "DM Sans", sans-serif;
     font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.18em;
-    color: #2f87fa;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    color: rgba(120, 170, 255, 0.85);
 }
 
 .infoHeading1{
-    margin-bottom: 16px;
+    margin-bottom: 18px;
     font-family: "Inter", sans-serif;
-    font-size: clamp(36px, 5vw, 54px);
-    font-weight: 800;
-    line-height: 1.06;
-    letter-spacing: -0.03em;
-    color: rgba(255, 255, 255, 0.95);
+    font-size: clamp(40px, 6vw, 64px);
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.045em;
+    color: #f4f4f4;
 }
 
 .infoSubtitle{
-    max-width: 58ch;
+    max-width: 52ch;
     font-family: "DM Sans", sans-serif;
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 500;
     line-height: 1.65;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(255, 255, 255, 0.5);
 }
 
 .infoForm{
+    width: 100%;
+    max-width: 720px;
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 26px;
+}
+
+.infoFields{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
 }
 
 .infoField{
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 10px;
 }
 
 .infoLabel{
     font-family: "DM Sans", sans-serif;
     font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.09em;
+    font-weight: 600;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.6);
+    color: rgba(255, 255, 255, 0.45);
 }
 
 .infoInput1{
     width: 100%;
-    height: 62px;
-    padding: 0 18px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
-    background-color: #080808;
+    height: 52px;
+    padding: 0 0 14px;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 0;
+    background-color: transparent;
     color: #fff;
     font-family: "DM Sans", sans-serif;
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 500;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .infoInput1::placeholder{
-    color: rgba(255, 255, 255, 0.28);
+    color: rgba(255, 255, 255, 0.3);
 }
 
 .infoInput1:hover{
-    border-color: rgba(255, 255, 255, 0.22);
+    border-bottom-color: rgba(255, 255, 255, 0.32);
 }
 
 .infoInput1:focus{
-    border-color: rgba(47, 135, 250, 0.8);
-    background-color: #0a0a0a;
-    box-shadow: 0 0 0 4px rgba(47, 135, 250, 0.12);
+    border-bottom-color: #2f87fa;
+    box-shadow: 0 1px 0 0 #2f87fa;
 }
 
 .infoInput1:focus-visible{
-    outline: 2px solid rgba(47, 135, 250, 0.9);
-    outline-offset: 2px;
+    outline: none;
 }
 
 .infoSubmitButton,
 .infoSubmitButtonLoading{
     width: 100%;
-    height: 62px;
-    margin-top: 4px;
-    padding: 0 24px;
+    max-width: 280px;
+    height: 56px;
     display: flex;
     justify-content: center;
     align-items: center;
     border: 1px solid transparent;
-    border-radius: 12px;
+    border-radius: 8px;
     background-color: #fff;
     color: #000;
     font-family: "DM Sans", sans-serif;
-    font-size: 16px;
-    font-weight: 800;
+    font-size: 15px;
+    font-weight: 700;
     letter-spacing: -0.01em;
-    transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.infoSubmitButton{
+    align-self: flex-start;
 }
 
 .infoSubmitButton:hover{
-    background-color: #ececec;
-    box-shadow: 0 10px 30px rgba(255, 255, 255, 0.08);
-    transform: translateY(-1px);
-}
-
-.infoSubmitButton:active{
-    transform: translateY(0);
+    background-color: #e9e9e9;
 }
 
 .infoSubmitButtonLoading{
-    background-color: rgba(255, 255, 255, 0.72);
+    align-self: flex-start;
+    background-color: rgba(255, 255, 255, 0.65);
     cursor: wait;
 }
 
 .infoHint{
-    margin-top: -6px;
+    margin-top: -12px;
+    max-width: 420px;
     font-family: "DM Sans", sans-serif;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
     line-height: 1.6;
-    text-align: center;
-    color: rgba(255, 255, 255, 0.34);
+    color: rgba(255, 255, 255, 0.45);
 }
 
-@media (max-width: 720px){
+@media (max-width: 760px){
     .info{
-        padding: calc(10vh + 28px) 16px 40px;
-    }
-
-    .infoPanel{
-        padding: 30px 22px;
-        border-radius: 18px;
+        padding: calc(10vh + 36px) 20px 48px;
+        justify-content: flex-start;
     }
 
     .infoIntro{
-        margin-bottom: 28px;
+        margin-bottom: 34px;
     }
 
     .infoHeading1{
-        font-size: 36px;
+        font-size: 42px;
     }
 
     .infoSubtitle{
         font-size: 15px;
     }
 
-    .infoForm{
-        gap: 18px;
+    .infoFields{
+        grid-template-columns: 1fr;
+        gap: 26px;
     }
 
-    .infoInput1,
+    .infoForm{
+        gap: 24px;
+    }
+
     .infoSubmitButton,
     .infoSubmitButtonLoading{
-        height: 56px;
+        width: 100%;
+        max-width: none;
+    }
+
+    .infoHint{
+        margin-top: -10px;
     }
 }
 
-@media (max-width: 380px){
-    .infoPanel{
-        padding: 26px 18px;
-    }
-
+@media (max-width: 420px){
     .infoHeading1{
-        font-size: 30px;
+        font-size: 36px;
     }
 }
