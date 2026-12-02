@@ -89,14 +89,42 @@ a{
     text-decoration: none;
 }
 
+.problemCell,
+.acceptanceCell,
+.solutionCell{
+    display: flex;
+    align-items: center;
+    height: auto;
+}
+
+.problemCell{
+    width: 60%;
+}
+
+.acceptanceCell{
+    width: 25%;
+    justify-content: center;
+    padding-right: 10px;
+}
+
+.solutionCell{
+    width: 15%;
+    justify-content: center;
+}
+
 .problem{
     display: flex;
     align-items: center;
     height: auto;
-    width: 60%;
+    width: 100%;
     color: rgba(255, 255, 255, 0.8);
     transition: 0.2s ease-out;
     cursor: pointer;
+}
+
+.problem:hover,
+.solution[href]:hover{
+    text-decoration: underline;
 }
 
 .acceptanceRate{
@@ -104,9 +132,8 @@ a{
     justify-content: center;
     align-items: center;
     text-align: center;
-    padding-right: 10px;
     height: auto;
-    width: 25%;
+    width: 100%;
     color: rgba(137, 192, 255, 0.8);
     transition: 0.2s ease-out;
 
@@ -117,9 +144,13 @@ a{
     justify-content: center;
     align-items: center;
     height: auto;
-    width: 15%;
+    width: 100%;
     color: rgba(9, 255, 0, 0.8);
     transition: 0.2s ease-out;
+}
+
+.solutionUnavailable{
+    color: rgba(255, 255, 255, 0.45);
 }
 
 .problemRow:hover{
@@ -136,11 +167,11 @@ a{
         font-size: 18px;
     }
 
-    .problem{
+    .problemCell{
         width: 50%;
     }
 
-    .acceptanceRate{
+    .acceptanceCell{
         width: 35%;
     }
 

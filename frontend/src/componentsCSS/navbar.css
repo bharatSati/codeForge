@@ -22,6 +22,11 @@ a{
     display: flex;
 }
 
+.navLinks{
+    display: flex;
+    align-items: center;
+}
+
 .branding{
     margin-right: auto;
     display: flex;
@@ -62,6 +67,7 @@ a{
     padding-right: 20px;
     display: none;
     align-items: center;
+    cursor: pointer;
     transition: 0.3s ease-in-out;
 
 }
@@ -72,6 +78,10 @@ a{
 }
 
 @media(max-width:800px){
+    .navLinks{
+        display: none;
+    }
+
     .navBarButton{
         display: none;
     }

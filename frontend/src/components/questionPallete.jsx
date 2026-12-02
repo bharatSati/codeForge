@@ -4,19 +4,30 @@ import "../componentsCSS/questionPallete.css"
 export default function QuestionPallete({ questions }){
 
     return(
-        <div className="questionPallete">
-            <div className="headingProblemRow">
-                <div className="headingProblem">Problem</div>
-                <div className="headingAcceptanceRate">Acceptance&nbsp; Ratio</div>
-                <div className="headingSolution">Solution</div>
+        <div className="questionPallete" role="table" aria-label="Practice problem list">
+            <div className="headingProblemRow" role="row">
+                <div className="headingProblem" role="columnheader">Problem</div>
+                <div className="headingAcceptanceRate" role="columnheader">Acceptance&nbsp; Ratio</div>
+                <div className="headingSolution" role="columnheader">Solution</div>
             </div>
 
         {questions && questions.map((e,i)=>{
+            const hasSolution = e.solution !== "NA" && e.solution != null && e.acceptanceRate !== "0%";
             return (
-                <div key = {i} className="problemRow">
-                    <a className="problem" href={`https://codeforces.com/contest/${e.contestId}/problem/${e.index}`} target="_blank" rel="noopener noreferrer">{i+1}.&nbsp; {e.question} </a>
-                    <div className="acceptanceRate">{e.acceptanceRate}</div>
-                    <a className="solution" href={`https://codeforces.com/contest/${e.contestId}/submission/${e.solution}`} target="_blank" rel="noopener noreferrer">{e.acceptanceRate==="0%" ? "NA":"LINK"}</a>
+                <div key = {i} className="problemRow" role="row">
+                    <div className="problemCell" role="cell">
+                        <a className="problem" href={`https://codeforces.com/contest/${e.contestId}/problem/${e.index}`} target="_blank" rel="noopener noreferrer" aria-label={`Open problem ${e.question} on Codeforces`}>{i+1}.&nbsp; {e.question} </a>
+                    </div>
+                    <div className="acceptanceCell" role="cell">
+                        <span className="acceptanceRate">{e.acceptanceRate}</span>
+                    </div>
+                    <div className="solutionCell" role="cell">
+                        {hasSolution ?
+                            <a className="solution" href={`https://codeforces.com/contest/${e.contestId}/submission/${e.solution}`} target="_blank" rel="noopener noreferrer" aria-label={`Open the tutor's solution for ${e.question}`}>LINK</a>
+                            :
+                            <span className="solution solutionUnavailable">NA</span>
+                        }
+                    </div>
                 </div>
 
             )

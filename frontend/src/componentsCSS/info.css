@@ -72,7 +72,6 @@
 
 .infoInput1:focus{
     border: 1px solid rgba(0, 255, 42, 0.454);
-    outline: none;
 }
 
 .infoSubmitButton{
@@ -112,7 +111,7 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    cursor: pointer;
+    cursor: wait;
     border: 1px solid rgb(255, 255, 255);
 }
 

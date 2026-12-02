@@ -1,6 +1,6 @@
 import "../componentsCSS/info.css"
 import  Navbar  from '../components/navbar.jsx'
-import { useState , useContext , useEffect } from 'react'
+import { useState , useContext } from 'react'
 import { useNavigate , useLocation } from "react-router-dom";
 import { toast } from 'react-toastify';
 import { RatedDataContext } from "../context/ratedDataContext.jsx";
@@ -15,14 +15,11 @@ export default function Info(){
     const { setRatedData } = useContext(RatedDataContext);
     const { setTopicData } = useContext(TopicDataContext);
     const [user,setUser] = useState("");
-    const [friend,setFriend] = useState("");
-    const [loading,setLoading] = useState(false);
-    let friendQuery = params.get("friend") 
-    useEffect(()=>{
-        if(friendQuery) setFriend(friendQuery);
-    },[friendQuery])
+    const [friend,setFriend] = useState(()=>params.get("friend") || "");
+    const [loading,setLoading] = useState(false)
 
-    let handleSubmit = async (user,friend)=>{
+    let handleSubmit = async (event)=>{
+        event.preventDefault();
         setLoading(true);
         if(!user || !friend){
             toast.error("name cannot be empty")
@@ -30,7 +27,6 @@ export default function Info(){
             return;}
         let result;
         try {
-            console.log(user)
             result = (flag) ? 
                         await axios.get(`https://codeforge-sn9n.onrender.com/ratedQuestions/${user}/${friend}`)
                     :
@@ -44,8 +40,8 @@ export default function Info(){
                 navigate("/delta");}
         }
         catch(error){ 
-            if(error.response.data.message) toast.error(error.response.data.message);
-            else toast.error("Server Error");
+            const message = error.response?.data?.message;
+            toast.error(message || "Server Error");
         }
         setLoading(false);
     }
@@ -53,15 +49,48 @@ export default function Info(){
 
     return(
         <>
-        <Navbar></Navbar>
-        <div className="info">
-            <div className="infoHeading1">Enter Your Details</div>
-            <div className="infoUserAcc">User CF Handle</div>
-            <input type="text" className = "infoInput1" onChange={(e)=>setUser(e.target.value)} />
-            <div className="infoFriendAcc">Friend CF Handle</div>
-            <input type="text" value = {friend} className = "infoInput1" onChange={(e)=>setFriend(e.target.value)}/>
-            <div className={`${!loading ? "infoSubmitButton":"infoSubmitButtonLoading"}`} onClick={()=>handleSubmit(user,friend)}>{loading ? "WORKING...":"SUBMIT"}</div>
-        </div>
+        <Navbar />
+        <main id="main-content" className="info" tabIndex={-1}>
+            <h1 className="infoHeading1">Enter Your Details</h1>
+            <form onSubmit={handleSubmit} aria-busy={loading}>
+                <label className="infoUserAcc" htmlFor="user-handle">User CF Handle</label>
+                <input
+                    id="user-handle"
+                    name="user"
+                    type="text"
+                    className = "infoInput1"
+                    value={user}
+                    onChange={(e)=>setUser(e.target.value)}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-required="true"
+                />
+                <label className="infoFriendAcc" htmlFor="friend-handle">Friend CF Handle</label>
+                <input
+                    id="friend-handle"
+                    name="friend"
+                    type="text"
+                    className = "infoInput1"
+                    value = {friend}
+                    onChange={(e)=>setFriend(e.target.value)}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-required="true"
+                />
+                <button
+                    type="submit"
+                    className={`${!loading ? "infoSubmitButton":"infoSubmitButtonLoading"}`}
+                    disabled={loading}
+                >
+                    {loading ? "WORKING...":"SUBMIT"}
+                </button>
+                <span className="visually-hidden" role="status" aria-live="polite">
+                    {loading ? "Generating your analysis sheet, please wait." : ""}
+                </span>
+            </form>
+        </main>
         </>
     )
 

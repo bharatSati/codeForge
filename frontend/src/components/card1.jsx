@@ -2,19 +2,19 @@ import "../componentsCSS/card1.css"
 
 export default function Card1({content , avatar , user}){
     return(
-        <div className="card1">
+        <section className="card1" aria-labelledby="welcome-heading">
             <div className="userInfoCard">
                <div className="card1Left">
-                <div className="card1Welcome">W E L C O M E</div>
-                <div className="card1Name">{user}</div>
-                <div className="card1Message" style={{ whiteSpace: "pre-wrap" }}>{content}</div>
+                <p className="card1Welcome">W E L C O M E</p>
+                <h2 id="welcome-heading" className="card1Name">{user}</h2>
+                <p className="card1Message" style={{ whiteSpace: "pre-wrap" }}>{content}</p>
             </div>
                
                <div className="card1Right">
-                <div className="imgContainer"><img src={avatar} alt="" /></div>
+                <div className="imgContainer"><img src={avatar} alt={user ? `${user}'s Codeforces avatar` : "Codeforces avatar"} /></div>
                </div>
             </div>
-        </div>
+        </section>
     )
 
 }

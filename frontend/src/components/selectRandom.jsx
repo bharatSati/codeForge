@@ -1,15 +1,12 @@
-import { useEffect } from "react"
-import "../componentsCSS/selectRandom.css"
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
+import "../componentsCSS/selectRandom.css";
 
 
 
 
 
 export default function SelectRandom(){
-    let navigate = useNavigate();
-    const [randomNumber , setRandomNumber] = useState([]);
 
     let topUsers = [
     {
@@ -520,16 +517,18 @@ export default function SelectRandom(){
 ]
     
 
-    useEffect(()=>{
-        let hash = [];
-        let myArr = [];
-        for(let i = 0;i<topUsers.length;i++) hash.push(false);
-        let j = 0;
-        while(j<10){
-            let num = Math.floor(Math.random()*topUsers.length);
-            if(!hash[num]) myArr.push(num),hash[num] = 1,j++;}
-        setRandomNumber(myArr);
-    },[])
+    const [randomNumber] = useState(()=>{
+        const hash = new Array(topUsers.length).fill(false);
+        const picked = [];
+        while(picked.length < 10){
+            const num = Math.floor(Math.random()*topUsers.length);
+            if(!hash[num]){
+                picked.push(num);
+                hash[num] = true;
+            }
+        }
+        return picked;
+    });
 
 
 
@@ -539,27 +538,27 @@ export default function SelectRandom(){
 
 
     return(
-        <div className="selectRandom">
-            <div className="selectRandomHeading">Select From Top Users</div>
-            <div className="selectRandomCardArea">
+        <section className="selectRandom" aria-labelledby="top-users-heading">
+            <h2 id="top-users-heading" className="selectRandomHeading">Select From Top Users</h2>
+            <ul className="selectRandomCardArea">
                 {randomNumber.map((e,i)=>{
                 return (
-                    <div key = {i} className="selectRandomCard">
+                    <li key = {i} className="selectRandomCard">
                 <div className="photoAreaRandom"> <img src={topUsers[e].titlePhoto || null} alt="" /> </div>
                 <div className="infoAreaRandom">
                     <a className="handleRandom" href={`https://codeforces.com/profile/${topUsers[e].handle}`} target="_blank" rel="noopener noreferrer">{topUsers[e].handle.toUpperCase()}</a>
-                    <div className="rankRandom">{topUsers[e].rank.toUpperCase() || null}</div>
+                    <div className="rankRandom">{topUsers[e].rank?.toUpperCase() || null}</div>
                     <div className="buttonSelectRandom">
-                        <div className="epsilonRandom" onClick={()=>{navigate(`/enterDetails?friend=${topUsers[e].handle}&flag=${true}`)}}>EPSILON</div>
-                        <div className="deltaRandom" onClick={()=>{navigate(`/enterDetails?friend=${topUsers[e].handle}&flag=${false}`)}}>DELTA</div>
+                        <Link className="epsilonRandom" to={`/enterDetails?friend=${topUsers[e].handle}&flag=${true}`} aria-label={`Open EPSILON analysis using ${topUsers[e].handle} as tutor`}>EPSILON</Link>
+                        <Link className="deltaRandom" to={`/enterDetails?friend=${topUsers[e].handle}&flag=${false}`} aria-label={`Open DELTA analysis using ${topUsers[e].handle} as tutor`}>DELTA</Link>
                     </div>
                 </div>
-            </div>
+            </li>
                  )
 
             })} 
-            </div>
-        </div>
+            </ul>
+        </section>
     )
 
 }

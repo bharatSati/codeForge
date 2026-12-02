@@ -25,8 +25,12 @@ export default function RatingWiseRoute({flag}){
     const [ currentRating , setCurrentRating ] = useState(800);
     const [ currentTopic , setCurrentTopic ] = useState("Implementation");
     return(
-        <div className="ratingWise">
-        <Navbar></Navbar>
+        <>
+        <Navbar />
+        <main id="main-content" className="ratingWise" tabIndex={-1}>
+            <h1 className="visually-hidden">
+                {flag ? "EPSILON rating-wise analysis" : "DELTA topic-wise analysis"}
+            </h1>
             {flag ?
                 <Card1 content = {ratedData?.parsed[0] || []} avatar = {ratedData?.avatar || null} user = {ratedData?.user || null}></Card1>
             :
@@ -46,7 +50,7 @@ export default function RatingWiseRoute({flag}){
                 
                 
                 </div>
-                <div className="bottomMidPalleteRatingWise">
+                <div className="bottomMidPalleteRatingWise" aria-live="polite">
                     <div className="ratingPallete3">
                      {flag ? 
                     <ProgressPallete total = {ratedData?.total || null} userCompleted = {ratedData?.userCompleted || null}></ProgressPallete>
@@ -81,7 +85,8 @@ export default function RatingWiseRoute({flag}){
 
         <div className="paddingManager"><SelectRandom></SelectRandom></div>
               
-        </div>
+        </main>
+        </>
     )
 
 }

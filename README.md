@@ -210,6 +210,22 @@ Each card shows:
 
 Clicking one of those buttons opens the details form with the friend handle pre-filled. The user still has to enter their own handle.
 
+### 3.4 Accessibility
+
+The interface is built with keyboard and assistive-technology users in mind:
+
+- **Semantic landmarks and headings.** Pages use `header`, `nav`, `main`, `section`, and a single page-level `h1`, with visible or visually hidden headings for each major area.
+- **Real links and buttons.** Navigation uses React Router links, form submission uses a real `<button type="submit">`, rating/topic selectors use buttons with `aria-pressed`, and top-user actions are links. No clickable `<div>` elements are used for interaction.
+- **Labelled form controls.** Both Codeforces handle inputs have associated `<label>` elements, stable `id`s, `aria-required`, autocomplete disabled, and a proper form submit flow that works with the Enter key.
+- **Keyboard support.** The mobile menu button exposes `aria-expanded` and `aria-controls`; the mobile menu is removed from the accessibility tree when closed; all controls are reachable with Tab and usable with Enter/Space.
+- **Visible focus.** A high-contrast yellow focus ring is applied to links, buttons, inputs, and other focusable controls via `:focus-visible`.
+- **Skip link.** A "Skip to main content" link appears on keyboard focus and targets the current page's `<main id="main-content">`.
+- **Progress and advice announcements.** Progress uses `role="status"`, loading uses an `aria-live` status message, and advice changes are announced politely.
+- **Problem-list semantics.** The problem sheet exposes table, row, column-header, and cell roles so screen readers can understand its structure.
+- **Reduced motion.** Transitions and smooth scrolling are reduced when the user has `prefers-reduced-motion: reduce` enabled.
+- **Image alternatives.** The user avatar has a descriptive `alt`; decorative top-user avatars use an empty `alt`.
+- **Accessible loading state.** Lazy-loaded pages have a `Suspense` fallback with a live status message instead of a blank screen.
+
 ---
 
 ## 4. End-to-end user process
@@ -779,7 +795,7 @@ The data is **in memory only**. Refreshing the analysis page clears the context,
 | Context API | Sharing analysis results between pages |
 | Plain CSS | Component styling; no CSS framework |
 
-The app uses `React.lazy` for page-level code splitting.
+The app uses `React.lazy` for page-level code splitting, wrapped in a `Suspense` boundary with an accessible loading fallback.
 
 ### Backend
 
@@ -1049,11 +1065,10 @@ Potential next steps, roughly in priority order:
 5. Add caching for Codeforces and Gemini responses.
 6. Persist reports and support shareable report links.
 7. Add loading skeletons and a proper error boundary.
-8. Improve accessibility: semantic buttons, labels, keyboard navigation, focus states.
-9. Extract shared constants (`topicArray`, verdict list, rating bounds) into one module.
-10. Replace the hard-coded top-user snapshot with a live Codeforces leaderboard fetch.
-11. Add LeetCode support if the product direction requires it.
-12. Add rate-limit exemptions or stricter limits only on expensive analysis routes.
+8. Extract shared constants (`topicArray`, verdict list, rating bounds) into one module.
+9. Replace the hard-coded top-user snapshot with a live Codeforces leaderboard fetch.
+10. Add LeetCode support if the product direction requires it.
+11. Add rate-limit exemptions or stricter limits only on expensive analysis routes.
 
 ---
 

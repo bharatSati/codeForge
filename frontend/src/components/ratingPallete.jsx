@@ -1,5 +1,5 @@
 import "../componentsCSS/ratingPallete.css"
-import {useContext} from "react"
+import { useContext } from "react"
 import { RatedDataContext } from "../context/ratedDataContext.jsx"
 import { TopicDataContext } from "../context/topicDataContext.jsx"
 
@@ -13,16 +13,25 @@ export default function RatingPallete({ flag , currentRating , setCurrentRating 
         let topicArray = ["implementation","math","brute force","sortings","binary search","two pointers","strings","bit manipulation","greedy","data structures","number theory","combinatorics","graphs","trees","dp","constructive algorithms","game theory","probabilities","geometry","interactive"];
     return(
         
-        <div className="ratingPallete">
-            <div className="ratingPalleteHeading">RATING</div>
+        <div className="ratingPallete" role="group" aria-labelledby="rating-palette-heading">
+            <h2 id="rating-palette-heading" className="ratingPalleteHeading">{flag ? "RATING" : "TOPIC"}</h2>
             <div className="ratingBoxContainer">
                 <div className="ratingBoxContainerLevel">
                         { flag ? 
                         
                                 ratedData && ratedData.ratedArray && ratedData.ratedArray.map((e,i)=>{
                                     if(!e.length) return null;
+                                    const isSelected = currentRating === i*100;
                                     return(
-                                            <div key = {i} className={` ${currentRating == i*100 ?  "ratingBoxSelected":"ratingBox"}`} onClick = {()=>clickHandler(i*100)}> {i*100} </div>
+                                            <button
+                                                type="button"
+                                                key = {i}
+                                                className={` ${isSelected ?  "ratingBoxSelected":"ratingBox"}`}
+                                                onClick = {()=>clickHandler(i*100)}
+                                                aria-pressed={isSelected}
+                                            >
+                                                {i*100}
+                                            </button>
                                          )  
 
 
@@ -34,8 +43,17 @@ export default function RatingPallete({ flag , currentRating , setCurrentRating 
 
                                 topicData && topicData.questionArray && topicData.questionArray.map((e,i)=>{
                                     if(!e.length) return null;
+                                    const isSelected = currentTopic.toLowerCase() == topicArray[i].toLowerCase();
                                     return(
-                                        <div key = {i} className={` ${currentTopic.toLowerCase() == topicArray[i].toLowerCase() ?  "ratingBoxSelected":"ratingBox"}`} onClick = {()=>clickHandler(topicArray[i])}> {topicArray[i]} </div>
+                                        <button
+                                            type="button"
+                                            key = {i}
+                                            className={` ${isSelected ?  "ratingBoxSelected":"ratingBox"}`}
+                                            onClick = {()=>clickHandler(topicArray[i])}
+                                            aria-pressed={isSelected}
+                                        >
+                                            {topicArray[i]}
+                                        </button>
                                           )
                                 })
                     
