@@ -22,12 +22,24 @@
 }
 
 .infoEyebrow{
+    display: flex;
+    align-items: center;
+    gap: 12px;
     margin-bottom: 16px;
     font-family: "DM Sans", sans-serif;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.2em;
-    color: rgba(120, 170, 255, 0.85);
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.infoEyebrow::before{
+    content: "";
+    display: block;
+    width: 26px;
+    height: 1px;
+    background-color: #ff4d4d;
+    box-shadow: 0 0 8px rgba(255, 77, 77, 0.55);
 }
 
 .infoHeading1{
@@ -76,6 +88,11 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: rgba(255, 255, 255, 0.45);
+    transition: color 0.2s ease;
+}
+
+.infoField:focus-within .infoLabel{
+    color: #ff6b6b;
 }
 
 .infoInput1{
@@ -102,8 +119,8 @@
 }
 
 .infoInput1:focus{
-    border-bottom-color: #2f87fa;
-    box-shadow: 0 1px 0 0 #2f87fa;
+    border-bottom-color: #ff4d4d;
+    box-shadow: 0 1px 0 0 #ff4d4d;
 }
 
 .infoInput1:focus-visible{
@@ -141,6 +158,11 @@
     align-self: flex-start;
     background-color: rgba(255, 255, 255, 0.65);
     cursor: wait;
+}
+
+.infoSubmitButton:focus-visible,
+.infoSubmitButtonLoading:focus-visible{
+    outline-color: #ff4d4d;
 }
 
 .infoHint{
