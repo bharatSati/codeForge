@@ -24,6 +24,17 @@ export default function RatingWiseRoute({flag}){
     },[flag, ratedData, topicData, navigate])
     const [ currentRating , setCurrentRating ] = useState(800);
     const [ currentTopic , setCurrentTopic ] = useState("Implementation");
+
+    const activeData = flag ? ratedData : topicData;
+    const selectedTopicIndex = topicArray.findIndex((topic) => topic.toLowerCase() === currentTopic.toLowerCase());
+    const selectedIndex = flag ? Math.round((currentRating - 800) / 100) : selectedTopicIndex;
+    const analysis = flag
+        ? ratedData?.parsed?.[1]?.[selectedIndex]?.analysis
+        : topicData?.parsed?.[1]?.[selectedTopicIndex]?.analysis;
+    const questions = flag
+        ? ratedData?.ratedArray?.[currentRating / 100] || []
+        : topicData?.questionArray?.[selectedTopicIndex] || [];
+
     return(
         <>
         <Navbar />
@@ -31,60 +42,46 @@ export default function RatingWiseRoute({flag}){
             <h1 className="visually-hidden">
                 {flag ? "EPSILON rating-wise analysis" : "DELTA topic-wise analysis"}
             </h1>
-            {flag ?
-                <Card1 content = {ratedData?.parsed[0] || []} avatar = {ratedData?.avatar || null} user = {ratedData?.user || null}></Card1>
-            :
-                <Card1 content = {topicData?.parsed[0] || []} avatar = {topicData?.avatar || null} user = {topicData?.user || null}></Card1>
-            }   
-        <div className="paddingManager">
-            <div className="midPalleteRatingWise">
-                <div className="topMidPalleteRatingWise">
-                    <div className="ratingPallete1"><RatingPallete flag = {flag} currentRating = {currentRating} setCurrentRating = {setCurrentRating} currentTopic = {currentTopic} setCurrentTopic = {setCurrentTopic}></RatingPallete></div>
-                    <div className="ratingPallete2">
-                    {flag ? 
-                    <ProgressPallete total = {ratedData?.total || null} userCompleted = {ratedData?.userCompleted || null}></ProgressPallete>
-                    :
-                    <ProgressPallete total = {topicData?.total || null} userCompleted = {topicData?.userCompleted || null}></ProgressPallete>
-                           }
-                    </div>    
-                
-                
+            <div className="sheetContainer">
+                <Card1
+                    content = {activeData?.parsed?.[0] || []}
+                    avatar = {activeData?.avatar || null}
+                    user = {activeData?.user || null}
+                    label = {flag ? "EPSILON · RATING-WISE ANALYSIS" : "DELTA · TOPIC-WISE ANALYSIS"}
+                />
+
+                <div className="sheetGrid">
+                    <aside className="sheetSidebar" aria-label="Sheet controls">
+                        <RatingPallete
+                            flag = {flag}
+                            currentRating = {currentRating}
+                            setCurrentRating = {setCurrentRating}
+                            currentTopic = {currentTopic}
+                            setCurrentTopic = {setCurrentTopic}
+                        />
+                        <ProgressPallete
+                            total = {activeData?.total || null}
+                            userCompleted = {activeData?.userCompleted || null}
+                        />
+                    </aside>
+
+                    <div className="sheetMain">
+                        <AdviceBox content = {analysis || ""} />
+
+                        <section className="sheetProblems" aria-labelledby="problems-heading">
+                            <div className="sheetSectionHeading">
+                                <h2 id="problems-heading">Practice problems</h2>
+                                <span className="sheetSectionCount">
+                                    {questions.length} {questions.length === 1 ? "problem" : "problems"}
+                                </span>
+                            </div>
+                            <QuestionPallete questions = {questions} />
+                        </section>
+                    </div>
                 </div>
-                <div className="bottomMidPalleteRatingWise" aria-live="polite">
-                    <div className="ratingPallete3">
-                     {flag ? 
-                    <ProgressPallete total = {ratedData?.total || null} userCompleted = {ratedData?.userCompleted || null}></ProgressPallete>
-                    :
-                    <ProgressPallete total = {topicData?.total || null} userCompleted = {topicData?.userCompleted || null}></ProgressPallete>
-                           }
-                        </div>
-                    {flag ? 
-                        <div className="ratingPallete4"><AdviceBox content = {ratedData?.parsed[1][(currentRating-800)/100].analysis || ""}></AdviceBox></div>
-                    :
-                        
-                            topicArray.map((e,i)=>{
-                                if(e.toLowerCase()==currentTopic.toLowerCase()) return <div key = {i} className="ratingPallete4"><AdviceBox content = {topicData?.parsed[1][i].analysis || ""}></AdviceBox></div>
-                                return null;
-                            })
-                    }
-                </div>
+
+                <SelectRandom />
             </div>
-        </div>
-
-        {flag ?
-            <div className="paddingManager"><QuestionPallete questions={ratedData?.ratedArray?.[currentRating / 100] || []}></QuestionPallete></div>
-        :
-            
-            topicArray.map((e,i)=>{
-                if(e.toLowerCase()==currentTopic.toLowerCase()) return <div key = {i} className="paddingManager"><QuestionPallete questions={topicData?.questionArray?.[i] || []}></QuestionPallete></div>
-                return null;    
-            })
-            
-        }
-
-
-        <div className="paddingManager"><SelectRandom></SelectRandom></div>
-              
         </main>
         </>
     )

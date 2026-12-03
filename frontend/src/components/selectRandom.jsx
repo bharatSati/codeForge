@@ -539,7 +539,10 @@ export default function SelectRandom(){
 
     return(
         <section className="selectRandom" aria-labelledby="top-users-heading">
-            <h2 id="top-users-heading" className="selectRandomHeading">Select From Top Users</h2>
+            <div className="selectRandomHeader">
+                <h2 id="top-users-heading" className="selectRandomHeading">Top users</h2>
+                <p className="selectRandomSubtitle">Pick a strong tutor and generate a sheet from their solved-problem history.</p>
+            </div>
             <ul className="selectRandomCardArea">
                 {randomNumber.map((e,i)=>{
                 return (

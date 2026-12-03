@@ -138,33 +138,39 @@ On submit:
 
 ### 3.3 Analysis sheet (`/epsilon` or `/delta`)
 
-The sheet is composed of several panels.
+The sheet is a single-column dashboard on a black canvas. It opens with a compact profile header, then splits into a control sidebar and a content area on desktop. On smaller screens the sidebar stacks above the content.
 
-#### Welcome card
+#### Profile header
 
 - The user's Codeforces avatar.
 - The handle.
-- A large **WELCOME** heading.
+- A small mode label (`EPSILON · RATING-WISE ANALYSIS` or `DELTA · TOPIC-WISE ANALYSIS`).
 - The AI's overall assessment (`parsed[0]`), rendered with preserved line breaks.
 
-#### Rating/topic selector
+#### Control sidebar
+
+The sidebar contains the selector and the progress indicator. It stays visible while the content area scrolls on desktop.
+
+**Rating/topic selector**
 
 - **EPSILON:** buttons for rating values such as `800`, `900`, … Only ratings that actually contain problems are shown.
 - **DELTA:** buttons for topics such as `implementation`, `dp`, `graphs`, … Only topics that actually contain problems are shown.
 
 Selecting a button changes:
 
-- The advice panel.
+- The analysis panel.
 - The problem table underneath.
 
-The first selected value is `800` for EPSILON and `Implementation` for DELTA.
+The selected button is shown as a solid white pill. The first selected value is `800` for EPSILON and `Implementation` for DELTA.
 
-#### Progress panel
+**Progress indicator**
 
-Displayed as:
+Shown as a label, a thin red progress bar, and a percentage:
 
 ```text
-userCompleted / total
+Progress                        12 / 40
+──────────────────────────────────────
+30% complete
 ```
 
 Where:
@@ -174,20 +180,20 @@ Where:
 
 In other words, it is a rough measure of **how much of the tutor's solved set the user has covered**.
 
-#### Advice panel
+#### Analysis panel
 
 - **EPSILON:** shows the AI analysis for the currently selected rating.
 - **DELTA:** shows the AI analysis for the currently selected topic.
 
-The analysis is stored in `parsed[1]` and indexed by rating or topic.
+The analysis is stored in `parsed[1]` and indexed by rating or topic. Changes are announced politely to assistive technology.
 
 #### Problem table
 
 Columns:
 
-| Problem | Acceptance Ratio | Solution |
+| Problem | Tutor acceptance | Solution |
 |---|---|---|
-| Direct link to the Codeforces problem | The **tutor's** success rate on that problem | Link to the tutor's submission, or `NA` |
+| Numbered direct link to the Codeforces problem | The **tutor's** success rate on that problem | `Open` link to the tutor's submission, or `—` |
 
 Important: the acceptance ratio is **not** the global Codeforces acceptance rate. It is calculated from the tutor's own attempts:
 
@@ -197,16 +203,16 @@ tutor correct attempts / (tutor correct attempts + tutor incorrect attempts) × 
 
 This gives an idea of how difficult the problem was for the tutor, not for the whole community.
 
-#### Select from top users
+#### Top users
 
-At the bottom of the sheet, CodeForge shows 10 randomly selected profiles from a hard-coded snapshot of strong Codeforces users.
+At the bottom of the sheet, CodeForge shows 10 randomly selected profiles from a hard-coded snapshot of strong Codeforces users in a compact card grid.
 
 Each card shows:
 
 - Avatar
 - Handle
 - Rank
-- **EPSILON** and **DELTA** buttons
+- Small **EPSILON** and **DELTA** actions
 
 Clicking one of those buttons opens the details form with the friend handle pre-filled. The user still has to enter their own handle.
 

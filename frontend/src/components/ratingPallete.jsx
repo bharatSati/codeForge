@@ -14,7 +14,7 @@ export default function RatingPallete({ flag , currentRating , setCurrentRating 
     return(
         
         <div className="ratingPallete" role="group" aria-labelledby="rating-palette-heading">
-            <h2 id="rating-palette-heading" className="ratingPalleteHeading">{flag ? "RATING" : "TOPIC"}</h2>
+            <h2 id="rating-palette-heading" className="ratingPalleteHeading">{flag ? "Rating" : "Topic"}</h2>
             <div className="ratingBoxContainer">
                 <div className="ratingBoxContainerLevel">
                         { flag ? 
