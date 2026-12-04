@@ -1,132 +1,314 @@
-*{
-    box-sizing: border-box;
-    margin: 0px;
-    padding: 0px;
+.navbar{
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    height: 72px;
+    border-bottom: 1px solid var(--nav-border);
+    background-color: var(--nav-bg);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    box-shadow: 0 10px 30px rgba(var(--shadow-rgb), 0.12);
+    transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
+.navInner{
+    width: 100%;
+    max-width: 1680px;
+    height: 100%;
+    margin: 0 auto;
+    padding: 0 clamp(16px, 3vw, 40px);
+    display: flex;
+    align-items: center;
+    gap: 24px;
+}
 
-a{
+.navbar a,
+.verticalMenu a{
     text-decoration: none;
 }
 
-.navbar{
-    height: 10vh;
-    width: 100%;
-    background-color: rgba(0, 0, 0, 0.312);
-    backdrop-filter: blur(10px);
-    position: fixed;
-    left: 0px;
-    top: 0px;
-    z-index: 2;
-    padding: 10px;
-    display: flex;
+.branding{
+    display: inline-flex;
+    align-items: center;
+    margin-right: auto;
+    min-width: 0;
+    color: var(--nav-brand);
+    border-radius: 12px;
+    transition: opacity 0.2s ease;
+}
+
+.branding:hover{
+    opacity: 0.82;
+}
+
+.brandText{
+    font-family: "DM Sans", sans-serif;
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    white-space: nowrap;
+}
+
+.brandAccent{
+    color: var(--red);
 }
 
 .navLinks{
     display: flex;
     align-items: center;
-}
-
-.branding{
-    margin-right: auto;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding-left: 20px;
-    padding-right: 20px;
-       font-family: "DM Sans", sans-serif;
-  font-optical-sizing: auto;
-  font-weight: 900;
-  font-size: 30px;
-  cursor: pointer;
-  color: white
+    gap: 4px;
 }
 
 .navBarButton{
-    display: flex;
-    justify-content: center;
+    position: relative;
+    display: inline-flex;
     align-items: center;
-    padding-left: 20px;
-    padding-right: 20px;
-    font-size: 18px;
-    font-weight: 800;
-     font-family: "Montserrat", sans-serif;
-     color: rgba(255, 255, 255, 0.7);
-     transition: 0.3s ease-out;
-     cursor: pointer;
-    
+    gap: 6px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-family: "Inter", sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    color: var(--nav-link);
+    transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.navBarButton::after{
+    content: "";
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 4px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: var(--red);
+    transform: scaleX(0);
+    transform-origin: center;
+    transition: transform 0.22s ease;
 }
 
 .navBarButton:hover{
-     color: rgb(47, 67, 251);
-
+    color: var(--nav-link-hover);
+    background-color: var(--nav-hover-bg);
 }
 
+.navBarButton.active{
+    color: var(--red);
+    background-color: rgba(var(--red-rgb), 0.1);
+}
+
+.navBarButton.active::after{
+    transform: scaleX(1);
+}
+
+.navBarButtonArrow{
+    width: 12px;
+    height: 12px;
+    opacity: 0.65;
+}
+
+.navActions{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+/* Theme switch */
+
+.themeToggle{
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 999px;
+    color: var(--text-2);
+    cursor: pointer;
+}
+
+.themeToggleTrack{
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    width: 56px;
+    height: 28px;
+    padding: 0 7px;
+    border: 1px solid var(--nav-border);
+    border-radius: 999px;
+    background-color: var(--toggle-track);
+    box-shadow: inset 0 1px 2px var(--inset-shadow);
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.themeToggleGlyph{
+    display: grid;
+    place-items: center;
+    width: 12px;
+    height: 12px;
+    opacity: 0.5;
+    transition: opacity 0.25s ease;
+}
+
+.themeToggleGlyph svg{
+    width: 12px;
+    height: 12px;
+}
+
+.themeToggleThumb{
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background-color: var(--toggle-thumb);
+    color: var(--text);
+    box-shadow:
+        0 2px 6px rgba(var(--shadow-rgb), 0.35),
+        inset 0 1px 0 var(--highlight);
+    transition:
+        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        background-color 0.25s ease,
+        color 0.25s ease;
+}
+
+.themeToggleThumb svg{
+    width: 13px;
+    height: 13px;
+}
+
+:root[data-theme="dark"] .themeToggleThumb{
+    transform: translateX(30px);
+}
+
+.themeToggleWide{
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 10px;
+}
+
+.themeToggleWide:hover{
+    background-color: var(--nav-hover-bg);
+}
+
+.themeToggleLabel{
+    font-family: "Inter", sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--nav-link);
+}
+
+/* Mobile menu button */
 
 .fullMenuButton{
-    padding-right: 20px;
     display: none;
     align-items: center;
-    cursor: pointer;
-    transition: 0.3s ease-in-out;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--nav-border);
+    border-radius: 10px;
+    background-color: var(--nav-hover-bg);
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
 
+.fullMenuButton:hover{
+    background-color: var(--hover-surface);
 }
 
 .fullMenuButton img{
-    height:40px;
-    width: 40px;
+    width: 20px;
+    height: 20px;
 }
 
-@media(max-width:800px){
+:root[data-theme="light"] .fullMenuButton img{
+    filter: invert(1);
+}
+
+/* Mobile menu panel */
+
+.verticalMenu{
+    position: fixed;
+    top: calc(72px + 10px);
+    right: clamp(16px, 3vw, 40px);
+    z-index: 61;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: min(280px, calc(100vw - 32px));
+    padding: 10px;
+    border: 1px solid var(--nav-border);
+    border-radius: 16px;
+    background-color: var(--nav-bg);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    box-shadow: 0 24px 60px rgba(var(--shadow-rgb), 0.3);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-8px) scale(0.98);
+    transform-origin: top right;
+    transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+}
+
+.verticalMenuOpen{
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+}
+
+.verticalBarButton{
+    display: flex;
+    align-items: center;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-family: "Inter", sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--nav-link);
+    transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.verticalBarButton:hover{
+    color: var(--nav-link-hover);
+    background-color: var(--nav-hover-bg);
+}
+
+.verticalBarButton.active{
+    color: var(--red);
+    background-color: rgba(var(--red-rgb), 0.1);
+}
+
+@media (max-width: 800px){
     .navLinks{
         display: none;
     }
 
-    .navBarButton{
-        display: none;
-    }
-
     .fullMenuButton{
-        display: flex;
+        display: inline-flex;
     }
 }
 
+@media (max-width: 480px){
+    .navInner{
+        gap: 12px;
+    }
 
-.verticalMenu{
-    display: none;
-    height: 50vh;
-    width: 200px;
-    position: fixed;
-    right: 8vh;
-    top: 10vh;
-    border-radius: 10px;
-    transition: 0.3s step-end;
-    display: flex;
-    flex-direction: column;
-    align-items: end;
-    padding: 10px;
-    padding-top: 20px;
-    background-color: rgba(35, 33, 33, 0.788);
-    backdrop-filter: blur(10px);
-    border: 1px solid white;
-    z-index: 2;
+    .navActions{
+        gap: 8px;
+    }
 
-}
-
-.verticalBarButton{
-    padding: 10px;
-    padding-bottom: 5px;
-    font-size: 18px;
-     font-weight: 800;
-     font-family: "Montserrat", sans-serif;
-     color: rgba(255, 255, 255, 0.7);
-     transition: 0.3s ease-out;
-     cursor: pointer;
-
-}
-
-
-.verticalBarButton:hover{
-    color: rgb(47, 67, 251);
-
+    .brandText{
+        font-size: 20px;
+    }
 }

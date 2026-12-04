@@ -5,6 +5,7 @@ import { useNavigate , useLocation } from "react-router-dom";
 import { toast } from 'react-toastify';
 import { RatedDataContext } from "../context/ratedDataContext.jsx";
 import { TopicDataContext } from "../context/topicDataContext.jsx";
+import { API_BASE_URL } from "../config.js";
 import axios from "axios";
 
 export default function Info(){
@@ -25,12 +26,12 @@ export default function Info(){
             toast.error("name cannot be empty")
             setLoading(false);
             return;}
+        const endpoint = flag ? "ratedQuestions" : "topicWiseCF";
         let result;
         try {
-            result = (flag) ? 
-                        await axios.get(`https://codeforge-sn9n.onrender.com/ratedQuestions/${user}/${friend}`)
-                    :
-                        await axios.get(`https://codeforge-sn9n.onrender.com/topicWiseCF/${user}/${friend}`);
+            result = await axios.get(
+                `${API_BASE_URL}/${endpoint}/${encodeURIComponent(user)}/${encodeURIComponent(friend)}`
+            );
             toast.success("Sheet Generated Successfully");
             if(flag){
                 setRatedData(result.data);

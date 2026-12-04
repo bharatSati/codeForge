@@ -1,161 +1,143 @@
+@keyframes problemRise{
+    from{
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to{
+        opacity: 1;
+        transform: none;
+    }
+}
+
 .questionPallete{
     display: flex;
     flex-direction: column;
     width: 100%;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 0 28px 26px;
 }
 
-.headingProblemRow,
-.problemRow{
+.questionGrid{
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 140px 76px;
-    gap: 16px;
-    align-items: center;
+    grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+    gap: 10px;
 }
 
-.headingProblemRow{
-    padding: 12px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.headingProblem,
-.headingAcceptanceRate,
-.headingSolution{
-    font-family: "Inter", sans-serif;
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.32);
-}
-
-.headingAcceptanceRate{
-    text-align: center;
-}
-
-.headingSolution{
-    text-align: right;
-}
-
-.problemRow{
-    padding: 15px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    transition: background-color 0.18s ease-out;
-}
-
-.problemRow:hover{
-    background-color: rgba(255, 255, 255, 0.02);
-}
-
-.problemCell,
-.acceptanceCell,
-.solutionCell{
+.problemCard{
     display: flex;
     align-items: center;
+    gap: 13px;
     min-width: 0;
+    padding: 13px 14px;
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    background-color: var(--surface-2);
+    animation: problemRise 0.4s ease-out backwards;
+    transition: border-color 0.18s ease-out, background-color 0.18s ease-out, transform 0.18s ease-out;
 }
 
-.acceptanceCell{
-    justify-content: center;
+.problemCard:hover,
+.problemCard:focus-within{
+    border-color: rgba(var(--red-rgb), 0.32);
+    background-color: var(--surface-3);
+    transform: translateY(-1px);
 }
 
-.solutionCell{
-    justify-content: flex-end;
-}
-
-.problem{
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    min-width: 0;
-    color: rgba(255, 255, 255, 0.82);
-    text-decoration: none;
-    font-family: "DM Sans", sans-serif;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 1.5;
-    transition: color 0.18s ease-out;
-}
-
-.problemIndex{
+.problemNumber{
+    display: grid;
     flex: none;
-    min-width: 18px;
-    font-size: 11px;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background-color: var(--hover-surface);
+    font-family: "Inter", sans-serif;
+    font-size: 10px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    color: rgba(255, 255, 255, 0.28);
+    color: var(--text-3);
+    transition: color 0.18s ease-out, background-color 0.18s ease-out;
+}
+
+.problemCard:hover .problemNumber,
+.problemCard:focus-within .problemNumber{
+    color: var(--red);
+    background-color: rgba(var(--red-rgb), 0.12);
+}
+
+.problemBody{
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1;
+    min-width: 0;
 }
 
 .problemTitle{
     overflow-wrap: anywhere;
-}
-
-.problem:hover{
-    color: #ff6b6b;
-}
-
-.acceptanceRate{
     font-family: "DM Sans", sans-serif;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    color: rgba(255, 255, 255, 0.45);
-}
-
-.solution{
-    font-family: "Inter", sans-serif;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.5);
+    line-height: 1.35;
+    color: var(--text);
     text-decoration: none;
     transition: color 0.18s ease-out;
 }
 
-.solution[href]:hover{
-    color: #ff6b6b;
+.problemTitle:hover{
+    color: var(--red);
 }
 
-.solutionUnavailable{
-    color: rgba(255, 255, 255, 0.2);
+.problemMeta{
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "DM Sans", sans-serif;
+    font-size: 10.5px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    color: var(--text-3);
+}
+
+.problemMeta strong{
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+}
+
+.problemSolution{
+    flex: none;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    font-family: "Inter", sans-serif;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-2);
+    text-decoration: none;
+    transition: color 0.18s ease-out, border-color 0.18s ease-out, background-color 0.18s ease-out;
+}
+
+.problemSolution[href]:hover{
+    color: var(--red);
+    border-color: rgba(var(--red-rgb), 0.55);
+    background-color: rgba(var(--red-rgb), 0.12);
+}
+
+.problemSolutionUnavailable{
+    color: var(--text-4);
+    border-color: transparent;
     cursor: default;
 }
 
 @media (max-width: 760px){
-    .headingProblemRow,
-    .problemRow{
-        grid-template-columns: minmax(0, 1fr) 104px 60px;
-        gap: 10px;
+    .questionPallete{
+        padding: 0 18px 20px;
     }
 
-    .problem{
+    .questionGrid{
+        grid-template-columns: 1fr;
         gap: 8px;
-        font-size: 13px;
-    }
-
-    .acceptanceRate{
-        font-size: 11px;
-    }
-}
-
-@media (max-width: 480px){
-    .headingProblemRow,
-    .problemRow{
-        grid-template-columns: minmax(0, 1fr) 84px 52px;
-        gap: 8px;
-    }
-
-    .headingAcceptanceRate{
-        font-size: 8px;
-    }
-
-    .headingProblem,
-    .headingSolution{
-        font-size: 8px;
-    }
-
-    .problemTitle{
-        font-size: 12px;
     }
 }

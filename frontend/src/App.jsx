@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useContext } from 'react'
 import './App.css'
 import React from 'react'
 import { BrowserRouter, Routes ,Route } from 'react-router-dom'
@@ -6,10 +6,12 @@ const Info = React.lazy(()=>(import("./pages/info")))
 const Sheet = React.lazy(()=>(import("./pages/sheet")))
 const LandingPage = React.lazy(()=>(import("./pages/landingPage")))
 import { ToastContainer } from 'react-toastify';
+import { ThemeContext } from './theme.js'
 
 
 
 function App() {
+  const { theme } = useContext(ThemeContext);
 
   return (
    <>
@@ -24,7 +26,7 @@ function App() {
               </Routes>
             </Suspense>
         </BrowserRouter>
-      <ToastContainer position="top-right"  autoClose={3000} />
+      <ToastContainer position="top-right" autoClose={3000} theme={theme} />
     </>
   )
 }

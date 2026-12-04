@@ -34,6 +34,7 @@ export default function RatingWiseRoute({flag}){
     const questions = flag
         ? ratedData?.ratedArray?.[currentRating / 100] || []
         : topicData?.questionArray?.[selectedTopicIndex] || [];
+    const selectionKey = flag ? `rating-${currentRating}` : `topic-${currentTopic}`;
 
     return(
         <>
@@ -50,8 +51,8 @@ export default function RatingWiseRoute({flag}){
                     label = {flag ? "EPSILON · RATING-WISE ANALYSIS" : "DELTA · TOPIC-WISE ANALYSIS"}
                 />
 
-                <div className="sheetGrid">
-                    <aside className="sheetSidebar" aria-label="Sheet controls">
+                <div className="sheetControlDeck">
+                    <section className="sheetToolbar" aria-label="Sheet controls">
                         <RatingPallete
                             flag = {flag}
                             currentRating = {currentRating}
@@ -63,10 +64,12 @@ export default function RatingWiseRoute({flag}){
                             total = {activeData?.total || null}
                             userCompleted = {activeData?.userCompleted || null}
                         />
-                    </aside>
+                    </section>
+                </div>
 
-                    <div className="sheetMain">
-                        <AdviceBox content = {analysis || ""} />
+                <div className="sheetContent">
+                    <div className="reportPanel">
+                        <AdviceBox content = {analysis || ""} contentKey = {selectionKey} />
 
                         <section className="sheetProblems" aria-labelledby="problems-heading">
                             <div className="sheetSectionHeading">
@@ -75,12 +78,14 @@ export default function RatingWiseRoute({flag}){
                                     {questions.length} {questions.length === 1 ? "problem" : "problems"}
                                 </span>
                             </div>
-                            <QuestionPallete questions = {questions} />
+                            <QuestionPallete key = {selectionKey} questions = {questions} />
                         </section>
                     </div>
-                </div>
 
-                <SelectRandom />
+                    <aside className="sheetAside" aria-label="Top users">
+                        <SelectRandom />
+                    </aside>
+                </div>
             </div>
         </main>
         </>

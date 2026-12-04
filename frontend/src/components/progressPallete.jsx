@@ -14,12 +14,12 @@ export default function ProgressPallete({userCompleted , total}){
         <div className="progressPallete" role="status" aria-live="polite">
             <div className="progressPalleteTop">
                 <span className="progressPalleteLabel">Progress</span>
-                <span className="progressPalleteValue" aria-hidden="true">{safeCompleted} / {safeTotal}</span>
+                <span className="progressPalletePercent" aria-hidden="true">{percent}%</span>
             </div>
             <div className="progressPalleteTrack" aria-hidden="true">
                 <div className="progressPalleteFill" style={{ width: `${percent}%` }}></div>
             </div>
-            <span className="progressPalletePercent" aria-hidden="true">{percent}% complete</span>
+            <span className="progressPalleteValue" aria-hidden="true">{safeCompleted} of {safeTotal} covered</span>
             <span className="visually-hidden">{label}</span>
         </div>
     )

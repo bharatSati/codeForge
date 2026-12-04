@@ -46,7 +46,7 @@ CodeForge then:
 3. Builds a practice list from problems in **your tutor's history that you have not solved**.
 4. Groups that list either by **problem rating** (EPSILON) or by **topic/tag** (DELTA).
 5. Sends aggregated statistics to **Google Gemini**, which writes an overall assessment and a per-rating or per-topic analysis.
-6. Shows the result as a dark-themed dashboard with a rating/topic selector, progress indicator, written advice, and a clickable problem table.
+6. Shows the result as a wide, theme-aware dashboard with a rating/topic selector, progress indicator, written advice, a clustered problem grid, and a top-users side rail.
 
 ### The problem it solves
 
@@ -102,17 +102,20 @@ A useful way to think about it:
 
 ### 3.1 Landing page (`/`)
 
-- A fixed, blurred dark navigation bar.
+- A fixed, glassy navigation bar with a `CodeForge` wordmark, where `Forge` carries the brand red.
 - Large **CODE FORGE** hero text; hovering inverts the red/white colours.
 - A tagline explaining that EPSILON is rating-wise and DELTA is topic-wise.
-- Navigation links: **EPSILON**, **DELTA**, **CONTACT ME** (LinkedIn).
-- On mobile, the links collapse into a hamburger menu.
+- Pill navigation links: **EPSILON**, **DELTA**, **CONTACT ME** (LinkedIn). The active route gets a red label, a soft red pill, and a short red underline; external links carry a small arrow.
+- A sun/moon switch on the right toggles the whole app between dark and light themes.
+- On mobile, the links collapse into a hamburger menu; the theme switch stays visible.
+
+The navigation bar is shared by every page. It uses a translucent blurred surface with a hairline border and a soft shadow, so page content scrolls underneath it without a hard seam. The theme switch persists the choice in `localStorage`. On a first visit the app opens in its dark CodeForge palette; choosing light is remembered across reloads. The stored choice is applied before React mounts to avoid a flash of the wrong theme.
 
 No login is required. The app has no user accounts.
 
 ### 3.2 Details form (`/enterDetails`)
 
-The form is a minimal, centered layout with labelled fields and one primary action. The page keeps a black-and-white base with a restrained red accent, matching the project's CodeForge colour language. It asks for two handles:
+The form is a minimal, centered layout with labelled fields and one primary action. The page is fully theme-aware: the same layout works on the dark and light palettes, with a restrained red accent that matches the project's CodeForge colour language. It asks for two handles:
 
 - **Your Codeforces handle** — your own handle.
 - **Friend or tutor handle** — the tutor/benchmark handle.
@@ -138,18 +141,20 @@ On submit:
 
 ### 3.3 Analysis sheet (`/epsilon` or `/delta`)
 
-The sheet is a single-column dashboard on a black canvas. It opens with a compact profile header, then splits into a control sidebar and a content area on desktop. On smaller screens the sidebar stacks above the content.
+The sheet is a wide dashboard on the active theme canvas that uses the full viewport width with generous gutters. It opens with a two-column profile header, followed by a sticky control bar for the selector and progress, then a main report panel (analysis + problem grid) beside a top-users side rail. Hierarchy comes from clean borderless surfaces, strong text contrast, consistent spacing, and tight typography. A single brand-red token (`#ff4500`, the same red used by the navbar wordmark) is threaded through the accent dots, selected state, progress, and hover states, while staying an accent rather than a dominant colour. Both themes share one set of CSS custom properties in `index.css`, so switching the `data-theme` attribute re-skins the whole app without duplicating component styles.
 
 #### Profile header
 
-- The user's Codeforces avatar.
+On wide screens this is a two-column band: identity on the left, overall assessment on the right. It stacks on smaller screens.
+
+- A large Codeforces avatar with a soft blurred glow, a thin gradient ring, and a low-opacity ambient backdrop of the same image behind the header.
 - The handle.
-- A small mode label (`EPSILON · RATING-WISE ANALYSIS` or `DELTA · TOPIC-WISE ANALYSIS`).
-- The AI's overall assessment (`parsed[0]`), rendered with preserved line breaks.
+- A small mode label (`EPSILON · RATING-WISE ANALYSIS` or `DELTA · TOPIC-WISE ANALYSIS`) with a red accent dot.
+- An `Overview` label above the AI's overall assessment (`parsed[0]`), rendered with preserved line breaks.
 
-#### Control sidebar
+#### Control bar
 
-The sidebar contains the selector and the progress indicator. It stays visible while the content area scrolls on desktop.
+A single translucent, borderless toolbar spans the content width: the selector fills the left side and the progress indicator sits on the right. Its depth comes from a blurred backdrop and a soft shadow rather than a hard outline. On desktop it sticks to the top while the report scrolls; on smaller screens it becomes static and the two controls stack.
 
 **Rating/topic selector**
 
@@ -158,19 +163,19 @@ The sidebar contains the selector and the progress indicator. It stays visible w
 
 Selecting a button changes:
 
-- The analysis panel.
-- The problem table underneath.
+- The analysis panel (with a short fade-in).
+- The problem grid underneath (cards animate in).
 
-The selected button is shown as a solid white pill. The first selected value is `800` for EPSILON and `Implementation` for DELTA.
+Ratings render as equal-width segments inside one rounded track. Topics wrap as chips inside the same track. On narrow screens the track scrolls horizontally with a soft edge fade. The selected button is shown as a solid brand-red pill with white text and a soft red glow. The first selected value is `800` for EPSILON and `Implementation` for DELTA.
 
 **Progress indicator**
 
-Shown as a label, a thin red progress bar, and a percentage:
+Shown as a label, a large percentage, a thin red progress bar, and a coverage count:
 
 ```text
-Progress                        12 / 40
+Progress                        30%
 ──────────────────────────────────────
-30% complete
+12 of 40 covered
 ```
 
 Where:
@@ -187,13 +192,14 @@ In other words, it is a rough measure of **how much of the tutor's solved set th
 
 The analysis is stored in `parsed[1]` and indexed by rating or topic. Changes are announced politely to assistive technology.
 
-#### Problem table
+#### Problem grid
 
-Columns:
+Problems are clustered into a responsive card grid — up to three columns on wide screens, then two, then one on mobile. Each card shows:
 
-| Problem | Tutor acceptance | Solution |
-|---|---|---|
-| Numbered direct link to the Codeforces problem | The **tutor's** success rate on that problem | `Open` link to the tutor's submission, or `—` |
+- A two-digit index badge.
+- A direct link to the Codeforces problem.
+- The **tutor's** success rate on that problem.
+- An `Open` link to the tutor's submission, or `—` when no solution is available.
 
 Important: the acceptance ratio is **not** the global Codeforces acceptance rate. It is calculated from the tutor's own attempts:
 
@@ -205,9 +211,9 @@ This gives an idea of how difficult the problem was for the tutor, not for the w
 
 #### Top users
 
-At the bottom of the sheet, CodeForge shows 10 randomly selected profiles from a hard-coded snapshot of strong Codeforces users in a compact card grid.
+CodeForge shows 10 randomly selected profiles from a hard-coded snapshot of strong Codeforces users in a compact, sticky side rail on wide screens. When the layout collapses, the rail becomes a two-column list below the report, then a single column on mobile.
 
-Each card shows:
+Each row shows:
 
 - Avatar
 - Handle
@@ -223,11 +229,12 @@ The interface is built with keyboard and assistive-technology users in mind:
 - **Semantic landmarks and headings.** Pages use `header`, `nav`, `main`, `section`, and a single page-level `h1`, with visible or visually hidden headings for each major area.
 - **Real links and buttons.** Navigation uses React Router links, form submission uses a real `<button type="submit">`, rating/topic selectors use buttons with `aria-pressed`, and top-user actions are links. No clickable `<div>` elements are used for interaction.
 - **Labelled form controls.** Both Codeforces handle inputs have associated `<label>` elements, stable `id`s, `aria-required`, autocomplete disabled, and a proper form submit flow that works with the Enter key.
-- **Keyboard support.** The mobile menu button exposes `aria-expanded` and `aria-controls`; the mobile menu is removed from the accessibility tree when closed; all controls are reachable with Tab and usable with Enter/Space.
+- **Keyboard support.** The mobile menu button exposes `aria-expanded` and `aria-controls`; the mobile menu is removed from the accessibility tree when closed and closes on Escape; all controls are reachable with Tab and usable with Enter/Space.
+- **Theme switch.** The light/dark control is a real button with `role="switch"` and `aria-checked`, so assistive technology announces whether dark mode is on; it is keyboard operable and persists the preference.
 - **Visible focus.** High-contrast focus states are applied to links and buttons via `:focus-visible`; the form inputs use a clean red accent underline and a red label state instead of a boxed outline.
 - **Skip link.** A "Skip to main content" link appears on keyboard focus and targets the current page's `<main id="main-content">`.
 - **Progress and advice announcements.** Progress uses `role="status"`, loading uses an `aria-live` status message, and advice changes are announced politely.
-- **Problem-list semantics.** The problem sheet exposes table, row, column-header, and cell roles so screen readers can understand its structure.
+- **Problem-list semantics.** The problem grid exposes list and list-item roles so screen readers can understand its structure.
 - **Reduced motion.** Transitions and smooth scrolling are reduced when the user has `prefers-reduced-motion: reduce` enabled.
 - **Image alternatives.** The user avatar has a descriptive `alt`; decorative top-user avatars use an empty `alt`.
 - **Accessible loading state.** Lazy-loaded pages have a `Suspense` fallback with a live status message instead of a blank screen.
@@ -279,7 +286,7 @@ sequenceDiagram
 9. **Generate the narrative.** Aggregated statistics are sent to Gemini. If Gemini fails, rule-based templates produce a fallback analysis.
 10. **Increment a usage counter.** MongoDB collections `epsilon_count` and `delta_count` track how many analyses have been generated.
 11. **Return JSON.** The frontend stores it in context and renders the dashboard.
-12. **Interact.** The user switches rating/topic buttons; the advice and problem table update instantly from the already-loaded data.
+12. **Interact.** The user switches rating/topic buttons; the advice and problem grid update instantly from the already-loaded data.
 
 ### 4.1 A concrete example
 
@@ -295,7 +302,7 @@ Alice opens `/enterDetails?flag=true`, enters `alice` and `bob`, and submits.
 - The welcome card summarises Alice's failure patterns across ratings.
 - The selector shows ratings such as `800`, `900`, `1000`, `1100`, `1200`, `1300`, and so on, but only where Bob has problems Alice has not solved.
 - At `1200`, the advice might say that Alice's wrong answers pass many tests, suggesting edge-case or implementation issues rather than a completely wrong approach.
-- The problem table lists 1200-rated problems from Bob's history that Alice has not solved, each with Bob's personal acceptance ratio and a link to Bob's submission.
+- The problem grid lists 1200-rated problems from Bob's history that Alice has not solved, each with Bob's personal acceptance ratio and a link to Bob's submission.
 
 **DELTA result:**
 
@@ -507,15 +514,13 @@ No per-user analysis is saved. The counters are the only writes to MongoDB in th
 
 Base URL used by the frontend:
 
-```text
-https://codeforge-sn9n.onrender.com
-```
+- **Local development:** `VITE_API_URL` in `frontend/.env` → `http://localhost:5000`
+- **Production:** `VITE_API_URL` set in the Vercel project → `https://codeforge-sn9n.onrender.com`
 
-CORS is currently restricted to:
+CORS allows the single frontend origin in `FRONTEND_ORIGIN`:
 
-```text
-https://codeforge-three.vercel.app
-```
+- Local default: `http://localhost:5173`
+- Production: set `FRONTEND_ORIGIN` on the backend host to the deployed frontend URL.
 
 ### `GET /`
 
@@ -824,7 +829,7 @@ The app uses `React.lazy` for page-level code splitting, wrapped in a `Suspense`
 | Google Gemini (`gemini-2.5-flash`) | Natural-language analysis |
 | MongoDB | Usage counters only |
 | Vercel | Frontend hosting (`vercel.json` SPA rewrite) |
-| Render | Backend hosting (URL referenced in frontend code) |
+| Render | Backend hosting (default URL, overridable via `VITE_API_URL`) |
 
 ---
 
@@ -834,6 +839,7 @@ The app uses `React.lazy` for page-level code splitting, wrapped in a `Suspense`
 codeforge/
 ├── backend/
 │   ├── index.js                    # Express app, CORS, rate limiter, MongoDB connection
+│   ├── .env.example                # Local environment template
 │   ├── package.json
 │   ├── package-lock.json
 │   └── routes/
@@ -845,6 +851,8 @@ codeforge/
 │
 ├── frontend/
 │   ├── index.html
+│   ├── .env.example                # VITE_API_URL template
+│   ├── .env                        # Local values (ignored by git)
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── vercel.json                 # SPA rewrite: all paths -> /
@@ -852,6 +860,8 @@ codeforge/
 │   ├── eslint.config.js
 │   └── src/
 │       ├── main.jsx                # Providers + React root
+│       ├── config.js               # API base URL resolution
+│       ├── theme.js                # Theme context + storage key
 │       ├── App.jsx                 # Routes: /, /enterDetails, /epsilon, /delta
 │       ├── pages/
 │       │   ├── landingPage.jsx     # Hero + navbar
@@ -859,13 +869,15 @@ codeforge/
 │       │   └── sheet.jsx           # Dashboard shell
 │       ├── components/
 │       │   ├── navbar.jsx          # Responsive navigation
-│       │   ├── card1.jsx           # Welcome card + overall AI assessment
+│       │   ├── themeToggle.jsx     # Dark/light switch
+│       │   ├── card1.jsx           # Profile header + overall AI assessment
 │       │   ├── ratingPallete.jsx   # Rating/topic selector
 │       │   ├── progressPallete.jsx # userCompleted / total
 │       │   ├── adviceBox.jsx       # Per-rating/topic analysis text
-│       │   ├── questionPallete.jsx # Problem table
+│       │   ├── questionPallete.jsx # Clustered problem grid
 │       │   └── selectRandom.jsx    # Random top-user suggestions
 │       ├── context/
+│       │   ├── ThemeProvider.jsx   # Applies + persists the active theme
 │       │   ├── ratedDataContext.jsx
 │       │   └── topicDataContext.jsx
 │       ├── componentsCSS/          # One CSS file per component/page
@@ -892,9 +904,10 @@ codeforge/
 ```bash
 cd backend
 npm install
+cp .env.example .env
 ```
 
-Create `backend/.env`:
+Fill in `backend/.env`. A minimal local setup is:
 
 ```env
 DB_CONNECTION=mongodb://...
@@ -902,10 +915,16 @@ AI_API_KEY=your-google-gemini-api-key
 PORT=5000
 ```
 
-Start the server:
+Start the server in watch mode:
 
 ```bash
-node index.js
+npm run dev
+```
+
+Or start it normally (used in production):
+
+```bash
+npm start
 ```
 
 The server logs:
@@ -915,8 +934,6 @@ DB CONNECTED Successfully
 Server running on http://localhost:5000
 ```
 
-There is currently no `start` script or `dev` script in `backend/package.json`; use `node index.js` directly.
-
 ### 10.2 Frontend
 
 ```bash
@@ -925,36 +942,39 @@ npm install
 npm run dev
 ```
 
-Vite serves the app on `http://localhost:5173` by default.
+Vite serves the app on `http://localhost:5173` by default and reads the backend URL from `frontend/.env`.
 
-### 10.3 Important local-development caveat
+### 10.3 Environment configuration
 
-The frontend currently hard-codes the deployed backend URL in `frontend/src/pages/info.jsx`, and the backend CORS configuration only allows the production Vercel origin.
+Create the local frontend env file once:
 
-For a fully local setup you need to make two temporary changes:
+```bash
+cd frontend
+cp .env.example .env
+```
 
-1. In `frontend/src/pages/info.jsx`, replace:
+`frontend/.env`:
 
-   ```text
-   https://codeforge-sn9n.onrender.com
-   ```
+```env
+VITE_API_URL=http://localhost:5000
+```
 
-   with:
+`frontend/.env` is ignored by git. Production uses the same variable, set in the Vercel project environment:
 
-   ```text
-   http://localhost:5000
-   ```
+```env
+VITE_API_URL=https://codeforge-sn9n.onrender.com
+```
 
-2. In `backend/index.js`, add the local Vite origin to CORS:
+If `VITE_API_URL` is unset, the frontend falls back to `http://localhost:5000`.
 
-   ```js
-   origin: [
-     "https://codeforge-three.vercel.app",
-     "http://localhost:5173",
-   ]
-   ```
+The backend uses one CORS origin, read from `FRONTEND_ORIGIN`:
 
-Without these changes, the app will call the deployed API, and the deployed API will reject requests coming from `localhost`.
+| Environment | Value |
+|---|---|
+| Local `backend/.env` | `http://localhost:5173` |
+| Production host | The deployed frontend URL |
+
+If `FRONTEND_ORIGIN` is unset locally, it defaults to `http://localhost:5173`.
 
 ### 10.4 Production build
 
@@ -975,13 +995,15 @@ The production output is written to `frontend/dist`.
 - Build command: `npm run build`
 - Output directory: `dist`
 - SPA rewrite is already configured in `vercel.json`.
+- Set `VITE_API_URL` to the deployed backend URL in the Vercel project environment variables.
 
 **Backend**
 
 - Deploy `backend/` to a Node host such as Render.
-- Set `DB_CONNECTION`, `AI_API_KEY`, and `PORT`.
-- Update the frontend API base URL if the backend URL changes.
-- Update the CORS origin list if the frontend domain changes.
+- Start command: `npm start`
+- Set `DB_CONNECTION`, `AI_API_KEY`, and `PORT` (Render supplies `PORT` automatically).
+- Set `FRONTEND_ORIGIN` to the deployed frontend URL.
+- If the backend URL changes, update `VITE_API_URL` in Vercel.
 
 ---
 
@@ -993,9 +1015,11 @@ The production output is written to `frontend/dist`.
 |---|---|---|---|
 | `DB_CONNECTION` | Backend | Yes, for intended operation | MongoDB connection string for usage counters; counter failures are caught and logged |
 | `AI_API_KEY` | Backend | Yes for AI analysis | Google Gemini API key |
-| `PORT` | Backend | Recommended | HTTP port |
+| `PORT` | Backend | Recommended | HTTP port; defaults to `5000` locally |
+| `FRONTEND_ORIGIN` | Backend | Optional | Single frontend origin allowed by CORS; defaults to `http://localhost:5173` |
+| `VITE_API_URL` | Frontend | Optional | Backend API base URL; set in `frontend/.env` locally and in the Vercel project in production |
 
-The frontend currently has no environment-variable configuration.
+Local environment templates are provided at `backend/.env.example` and `frontend/.env.example`.
 
 ### Performance characteristics
 
@@ -1050,7 +1074,6 @@ The global limit is 5 requests per minute per IP. Since one analysis is one requ
 - **Frontend lint is not clean.** `npm run lint` currently reports errors.
 - **No backend linting or formatting configuration.**
 - **No TypeScript or runtime schema validation.**
-- **Hard-coded backend URL and CORS origin.**
 - **No caching layer** for Codeforces responses or AI output.
 - **Limited error handling.** Some network or AI parse failures can surface as generic server errors.
 - **No request validation** for Codeforces handle format.
@@ -1066,15 +1089,14 @@ Potential next steps, roughly in priority order:
 
 1. Add a test suite for the statistics engine and API routes.
 2. Add GitHub Actions for lint, build, and tests.
-3. Move API URLs and CORS origins into environment variables.
-4. Add request validation and consistent error responses.
-5. Add caching for Codeforces and Gemini responses.
-6. Persist reports and support shareable report links.
-7. Add loading skeletons and a proper error boundary.
-8. Extract shared constants (`topicArray`, verdict list, rating bounds) into one module.
-9. Replace the hard-coded top-user snapshot with a live Codeforces leaderboard fetch.
-10. Add LeetCode support if the product direction requires it.
-11. Add rate-limit exemptions or stricter limits only on expensive analysis routes.
+3. Add request validation and consistent error responses.
+4. Add caching for Codeforces and Gemini responses.
+5. Persist reports and support shareable report links.
+6. Add loading skeletons and a proper error boundary.
+7. Extract shared constants (`topicArray`, verdict list, rating bounds) into one module.
+8. Replace the hard-coded top-user snapshot with a live Codeforces leaderboard fetch.
+9. Add LeetCode support if the product direction requires it.
+10. Add rate-limit exemptions or stricter limits only on expensive analysis routes.
 
 ---
 

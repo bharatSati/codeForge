@@ -5,101 +5,87 @@
 }
 
 .landingPage{
-    height: 100vh;
+    position: relative;
+    isolation: isolate;
+    min-height: 100vh;
     width: 100%;
-    background-color: black;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: clamp(18px, 3.4vh, 38px);
+    padding: 120px clamp(20px, 6vw, 80px) 80px;
+    background-color: var(--bg);
+    overflow: hidden;
+    transition: background-color 0.3s ease;
+}
+
+.landingPage::before{
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+        radial-gradient(900px 480px at 50% -10%, rgba(var(--red-rgb), var(--glow-1)), transparent 62%),
+        radial-gradient(700px 400px at 92% 105%, rgba(var(--red-rgb), var(--glow-2)), transparent 60%);
+    pointer-events: none;
 }
 
 .codeForgeBox{
-    color: white;
+    color: var(--text);
     font-family: "Montserrat", sans-serif;
-    font-weight: 1000;
-    font-size: 150px;
-    height: 50vh;
-    padding-top: 30vh;
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    text-shadow: 0px 0px 1px white;
-    transition: 0.5s ease-out;
+    font-weight: 900;
+    font-size: clamp(54px, 11.5vw, 150px);
+    line-height: 0.95;
+    letter-spacing: -0.045em;
+    text-align: center;
+    transition: color 0.4s ease-out;
 }
+
 .forge{
-    transition: 0.3s ease-out;
-    color:#ff0000;
-    text-shadow: 0px 0px 1px #ff0000;
+    color: var(--red);
+    transition: color 0.3s ease-out;
 }
 
 .codeForgeBox:hover{
-    color:#ff0000;
-    .forge{
-        color: white;
+    color: var(--red);
 }
 
-
-
+.codeForgeBox:hover .forge{
+    color: var(--text);
 }
-
 
 .tagline{
-    height: auto;
-    padding-left: 20%;
-    padding-right: 20%;
+    max-width: 920px;
     text-align: center;
-    color: rgba(255, 255, 255, 0.744);
-     font-family: "DM Sans", sans-serif;
-  font-optical-sizing: auto;
-  font-weight: 900;
-  font-size: 22px;
-  padding-top: 5vh;
+    color: var(--text-2);
+    font-family: "DM Sans", sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 500;
+    font-size: clamp(16px, 1.55vw, 21px);
+    line-height: 1.65;
 }
 
 .epsilonDeltaText{
     display: inline-block;
-    color: rgb(0, 85, 255);
-    font-weight: 1000;
-}
-
-
-
-@media(max-width: 1250px){
-    .codeForgeBox{
-        font-size: 100px;
-    }
-
-    .tagline{
-        font-size: 20px;
-        padding-top: 2vh;
-        padding-left: 15%;
-        padding-right: 15%;
-    }
+    color: var(--red);
+    font-weight: 800;
 }
 
 @media(max-width: 800px){
+    .landingPage{
+        gap: 22px;
+        padding: 110px 24px 60px;
+    }
+}
+
+@media(max-width: 480px){
     .codeForgeBox{
-        font-size: 80px;
-        height: 45vh;
+        font-size: clamp(46px, 15vw, 70px);
     }
 
     .tagline{
-        padding-top: 0vh;
-        font-size: 18px;
-        padding-left: 10%;
-        padding-right: 10%;
-    }
-}
-
-
-@media(max-width: 600px){
-    .codeForgeBox{
-        font-size: 60px;
-    }
-}
-
-
-
-@media(max-width: 450px){
-    .codeForgeBox{
-        font-size: 50px;
+        font-size: 15px;
+        line-height: 1.6;
     }
 }

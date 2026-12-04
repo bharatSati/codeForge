@@ -4,17 +4,16 @@ import './index.css'
 import App from './App.jsx'
 import { RatedDataProvider } from './context/ratedDataContext.jsx'
 import { TopicDataProvider } from './context/topicDataContext.jsx'
+import ThemeProvider from './context/ThemeProvider.jsx'
 
 createRoot(document.getElementById('root')).render(
-  <RatedDataProvider>
-  
-  <TopicDataProvider>
-  
-        <App />
-  
-  </TopicDataProvider>
-        
-  </RatedDataProvider>
-    
-  
+  <StrictMode>
+    <ThemeProvider>
+      <RatedDataProvider>
+        <TopicDataProvider>
+          <App />
+        </TopicDataProvider>
+      </RatedDataProvider>
+    </ThemeProvider>
+  </StrictMode>
 )

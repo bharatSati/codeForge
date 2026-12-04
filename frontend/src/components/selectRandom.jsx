@@ -541,7 +541,7 @@ export default function SelectRandom(){
         <section className="selectRandom" aria-labelledby="top-users-heading">
             <div className="selectRandomHeader">
                 <h2 id="top-users-heading" className="selectRandomHeading">Top users</h2>
-                <p className="selectRandomSubtitle">Pick a strong tutor and generate a sheet from their solved-problem history.</p>
+                <p className="selectRandomSubtitle">Start from a strong tutor's solved-problem history.</p>
             </div>
             <ul className="selectRandomCardArea">
                 {randomNumber.map((e,i)=>{
@@ -551,10 +551,10 @@ export default function SelectRandom(){
                 <div className="infoAreaRandom">
                     <a className="handleRandom" href={`https://codeforces.com/profile/${topUsers[e].handle}`} target="_blank" rel="noopener noreferrer">{topUsers[e].handle.toUpperCase()}</a>
                     <div className="rankRandom">{topUsers[e].rank?.toUpperCase() || null}</div>
-                    <div className="buttonSelectRandom">
-                        <Link className="epsilonRandom" to={`/enterDetails?friend=${topUsers[e].handle}&flag=${true}`} aria-label={`Open EPSILON analysis using ${topUsers[e].handle} as tutor`}>EPSILON</Link>
-                        <Link className="deltaRandom" to={`/enterDetails?friend=${topUsers[e].handle}&flag=${false}`} aria-label={`Open DELTA analysis using ${topUsers[e].handle} as tutor`}>DELTA</Link>
-                    </div>
+                </div>
+                <div className="buttonSelectRandom">
+                    <Link className="epsilonRandom" to={`/enterDetails?friend=${topUsers[e].handle}&flag=${true}`} aria-label={`Open EPSILON analysis using ${topUsers[e].handle} as tutor`}>EPSILON</Link>
+                    <Link className="deltaRandom" to={`/enterDetails?friend=${topUsers[e].handle}&flag=${false}`} aria-label={`Open DELTA analysis using ${topUsers[e].handle} as tutor`}>DELTA</Link>
                 </div>
             </li>
                  )

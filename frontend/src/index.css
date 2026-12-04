@@ -1,15 +1,94 @@
 :root {
+  --red: #ff4500;
+  --red-rgb: 255, 69, 0;
+  --focus: #2f87fa;
+}
+
+:root,
+:root[data-theme="dark"] {
   color-scheme: dark;
+  --bg: #08080a;
+  --bg-soft: #0c0c0f;
+  --surface: #101013;
+  --surface-2: #16161a;
+  --surface-3: #1c1c22;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-soft: rgba(255, 255, 255, 0.055);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --text: #f5f5f7;
+  --text-2: #c6c6cd;
+  --text-3: #96969f;
+  --text-4: #6d6d76;
+  --nav-bg: rgba(9, 9, 12, 0.72);
+  --nav-border: rgba(255, 255, 255, 0.08);
+  --nav-link: rgba(255, 255, 255, 0.68);
+  --nav-link-hover: #ffffff;
+  --nav-hover-bg: rgba(255, 255, 255, 0.06);
+  --nav-brand: #f5f5f7;
+  --toolbar-bg: rgba(12, 12, 15, 0.97);
+  --hover-surface: rgba(255, 255, 255, 0.07);
+  --track-bg: rgba(255, 255, 255, 0.045);
+  --inset-shadow: rgba(0, 0, 0, 0.25);
+  --highlight: rgba(255, 255, 255, 0.05);
+  --shadow-rgb: 0, 0, 0;
+  --avatar-backdrop: 0.28;
+  --glow-1: 0.11;
+  --glow-2: 0.05;
+  --glow-3: 0.045;
+  --btn-bg: #f5f5f7;
+  --btn-text: #0a0a0c;
+  --btn-bg-hover: #e4e4ea;
+  --toggle-track: rgba(255, 255, 255, 0.1);
+  --toggle-thumb: #1c1c22;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f3f6;
+  --bg-soft: #ececf1;
+  --surface: #ffffff;
+  --surface-2: #f6f6f9;
+  --surface-3: #eeeef3;
+  --line: rgba(16, 16, 24, 0.1);
+  --line-soft: rgba(16, 16, 24, 0.06);
+  --line-strong: rgba(16, 16, 24, 0.18);
+  --text: #121216;
+  --text-2: #3d3d48;
+  --text-3: #62626d;
+  --text-4: #8a8a95;
+  --nav-bg: rgba(255, 255, 255, 0.78);
+  --nav-border: rgba(16, 16, 24, 0.08);
+  --nav-link: rgba(16, 16, 24, 0.62);
+  --nav-link-hover: #0c0c10;
+  --nav-hover-bg: rgba(16, 16, 24, 0.05);
+  --nav-brand: #121216;
+  --toolbar-bg: rgba(255, 255, 255, 0.97);
+  --hover-surface: rgba(16, 16, 24, 0.05);
+  --track-bg: rgba(16, 16, 24, 0.045);
+  --inset-shadow: rgba(16, 16, 24, 0.08);
+  --highlight: rgba(255, 255, 255, 0.75);
+  --shadow-rgb: 22, 22, 35;
+  --avatar-backdrop: 0.16;
+  --glow-1: 0.07;
+  --glow-2: 0.035;
+  --glow-3: 0.03;
+  --btn-bg: #14141a;
+  --btn-text: #ffffff;
+  --btn-bg-hover: #26262f;
+  --toggle-track: rgba(16, 16, 24, 0.08);
+  --toggle-thumb: #ffffff;
 }
 
 html {
   scroll-behavior: smooth;
+  background-color: var(--bg);
 }
 
 body {
   margin: 0;
-  background-color: #000;
-  color: #fff;
+  background-color: var(--bg);
+  color: var(--text);
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 button,
@@ -33,7 +112,7 @@ a {
 }
 
 :where(a, button, input, textarea, select, [tabindex]):focus-visible {
-  outline: 2px solid #2f87fa;
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
 
@@ -60,8 +139,8 @@ a {
   z-index: 1000;
   transform: translateY(-120%);
   padding: 12px 20px;
-  background: #fff;
-  color: #000;
+  background: var(--text);
+  color: var(--bg);
   font-family: "DM Sans", sans-serif;
   font-weight: 700;
   text-decoration: none;
@@ -77,8 +156,8 @@ a {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: #000;
-  color: rgba(255, 255, 255, 0.85);
+  background: var(--bg);
+  color: var(--text-2);
   font-family: "DM Sans", sans-serif;
   font-size: 20px;
 }
