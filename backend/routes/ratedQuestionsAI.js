@@ -1,219 +1,182 @@
-const data = require("./ratedQuestionsAI");
-const { GoogleGenerativeAI } = require("@google/generative-ai");
-const ai = new GoogleGenerativeAI(process.env.AI_API_KEY);
+const { generateAnalysis } = require("../services/aiAnalysis");
+const {
+    ANALYSED_RATINGS,
+    MIN_ANALYSED_RATING,
+    MAX_ANALYSED_RATING,
+} = require("../config/analysis");
 
-const model = ai.getGenerativeModel({
-    model:"gemini-2.5-flash",
-})
+/**
+ * Turn the route's nested counters into a compact, AI-friendly summary.
+ * This is data aggregation only; all conclusions come from the model.
+ */
+function summariseRatedData(data) {
+    const { verdict, verdictArray = [], verdictRatingWise = [], userProfileData = {} } = data;
 
-// this analysis is made using ai using the data collected
-function generateRatingConclusions(data) {
-  const verdicts = data.verdict;
-  const ratingWise = data.verdictRatingWise;
-  const user = data.userProfileData.user;
-  const maxRating = data.userProfileData.maxRating;
-
-  let totalSubs = 0;
-  const ratingAnalysis = [];
-  const stats = [];
-
-
-  for (let r = 8; r <= 35; r++) {
-    const row = ratingWise[r] || [];
-    let subs = 0, passed = 0;
-    let domVerdict = null, domCnt = 0;
-
-    row.forEach((v, i) => {
-      const cnt = v.verdictCount;
-      const p = v.totalPassedTestCases;
-      subs += cnt;
-      passed += p;
-      if (cnt > domCnt) {
-        domCnt = cnt;
-        domVerdict = verdicts[i];
-      }
+    const overall = verdictArray.map((entry, index) => {
+        const submissions = Number(entry?.verdictCount) || 0;
+        const passed = Number(entry?.totalPassedTestCases) || 0;
+        return {
+            verdict: verdict[index],
+            submissions,
+            avgPassedTestCases: submissions ? Number((passed / submissions).toFixed(2)) : 0,
+        };
     });
 
-    totalSubs += subs;
+    const totalSubmissions = overall.reduce((sum, entry) => sum + entry.submissions, 0);
 
-    stats.push({
-      rating: r * 100,
-      subs,
-      avg: subs ? passed / subs : 0,
-      domVerdict
+    const ratingSummary = ANALYSED_RATINGS.map((rating) => {
+        const row = verdictRatingWise[rating / 100] || [];
+        let submissions = 0;
+        let passed = 0;
+        let dominantVerdict = null;
+        let dominantCount = 0;
+
+        row.forEach((entry, index) => {
+            const count = Number(entry?.verdictCount) || 0;
+            submissions += count;
+            passed += Number(entry?.totalPassedTestCases) || 0;
+            if (count > dominantCount) {
+                dominantCount = count;
+                dominantVerdict = verdict[index];
+            }
+        });
+
+        return {
+            rating,
+            submissions,
+            avgPassedTestCases: submissions ? Number((passed / submissions).toFixed(2)) : 0,
+            dominantVerdict,
+        };
     });
-  }
 
-  
-  let comfort = 0;
-  let breakdown = 0;
-
-  for (const s of stats) {
-    if (!s.subs) continue;
-    if (s.avg >= 6) comfort = s.rating;
-    if (!breakdown && s.avg <= 2) breakdown = s.rating;
-  }
-
-  
-  const overall = `${user}, your problem-solving data has been compiled to highlight strengths, patterns, and improvement areas.
-
-1. A total of ${totalSubs} non-accepted rated submissions were analyzed to understand your solving behavior.
-2. Your performance remains stable up to ${comfort || "lower ratings"}, where higher average passed tests indicate near-correct solutions.
-3. A sharp efficiency drop appears around ${breakdown || "mid ratings"}, pointing to failures in early test cases.
-4. This trend suggests your current skill ceiling lies near ${comfort || maxRating}.
-5. Attempts beyond this range currently produce low returns relative to effort.
-6. The strongest improvement opportunity lies just below this ceiling by converting partial passes into full ACs.`;
-
-  
-  stats.forEach(s => {
-    if (!s.subs) {
-      ratingAnalysis.push({
-        rating: s.rating,
-        analysis:
-          `1. No non-accepted submissions were recorded at this rating.
-2. This indicates either no attempts or complete avoidance of problems in this range.
-3. Due to insufficient data, no specific weaknesses can be inferred here.`
-      });
-      return;
-    }
-
-    let implication = "";
-    if (s.avg >= 6)
-      implication = "late-stage failures, usually caused by edge cases or minor optimization gaps.";
-    else if (s.avg >= 3)
-      implication = "partial solution depth with missing transitions, conditions, or constraints.";
-    else
-      implication = "early failures caused by incorrect modeling, assumptions, or brute-force thinking.";
-
-    ratingAnalysis.push({
-      rating: s.rating,
-      analysis:
-        `1. The dominant verdict at this rating is ${s.domVerdict}.
-2. The average number of passed test cases per submission is ${s.avg.toFixed(2)}.
-3. This behavior reflects ${implication}
-4. Problems at this level demand stronger observations and tighter control over complexity.
-5. Consistent improvement comes from re-solving similar-rated problems until full AC is achieved without relying on partial passes.`
-    });
-  });
-
-  return [
-    overall,
-    ratingAnalysis
-  ];
+    return {
+        user: userProfileData.user || "the user",
+        currentRating: userProfileData.rating ?? null,
+        maxRating: userProfileData.maxRating ?? null,
+        totalSubmissions,
+        overall,
+        ratingSummary,
+    };
 }
 
+function buildPrompt(data) {
+    const summary = summariseRatedData(data);
 
-async function responseGenerator(data){   
-    let aiResponse;
-    let prompt = `
-        Analyze Codeforces rated, non-accepted submissions to identify the user's weaknesses across problem ratings.
+    return `Analyse this Codeforces player's RATED, NON-ACCEPTED submissions.
 
-PRIMARY GOAL:
-Convert verdict and rating-wise failure patterns into conclusions about the user's rating ceiling, comfort zone, and conceptual gaps.
-Do NOT repeat raw data unless required to justify a conclusion.
+DATA SCOPE
+- Only rated problems with a known rating are included.
+- Only non-accepted submissions are counted (WA, TLE, MLE, CE, RE).
+- "avgPassedTestCases" is the average number of tests passed before failing. A high value means the idea was close; a low value means the approach or rating was likely too ambitious.
+- A rating with submissions = 0 has no evidence. Say that clearly and do not invent weaknesses for it.
 
-THINKING RULES (CRITICAL):
+PLAYER
+${JSON.stringify({
+    user: summary.user,
+    currentRating: summary.currentRating,
+    maxRating: summary.maxRating,
+}, null, 2)}
 
-Always infer the root cause behind failures.
-Translate verdict distributions into rating-level skill limitations.
-Explain why failures occur at certain ratings, not just how many.
-Focus on thinking gaps, scaling issues, and incorrect problem-solving depth.
+OVERALL VERDICT TOTALS
+Total non-accepted submissions: ${summary.totalSubmissions}
+${JSON.stringify(summary.overall, null, 2)}
 
-Prefer explanations like:
-"This indicates inability to scale solutions beyond brute force"
-"This suggests weak observation-building at mid ratings"
-"This points to edge-case blindness in higher-rated problems"
-"This implies premature attempts beyond current skill ceiling"
+RATING-WISE DATA (800 to 3500, ascending)
+${JSON.stringify(summary.ratingSummary, null, 2)}
 
-DATA (STRICTLY PROVIDED):
-User profile: ${data.userProfileData}
+WHAT TO INFER
+- The rating band where performance is stable, the band where failures spike, and the current practical ceiling.
+- Whether failures are late-stage (edge cases, constraints, implementation) or early-stage (wrong model, wrong approach, weak fundamentals).
+- Which verdict types dominate and what that implies about debugging habits, complexity awareness, and edge-case handling.
+- The best next rating range to practise for the highest return.
 
-Verdict types (index-aligned):
-${data.verdict}
+OUTPUT CONTRACT
+Return ONE JSON object with exactly these keys:
+{
+  "overall": "Start with the player's actual handle followed by a comma, then a direct ~110-word assessment. Use exact counts or percentages from the data. Name the strongest band, the breakdown band, and a concrete practice strategy. No praise, no filler.",
+  "items": [
+    { "rating": 800, "analysis": "~60-word analysis for this rating..." }
+  ]
+}
 
-Overall verdict stats (index-aligned with verdict array):
-${data.verdictArray}
+HARD RULES
+- "items" must contain EXACTLY ${ANALYSED_RATINGS.length} objects, one for every rating from ${MIN_ANALYSED_RATING} to ${MAX_ANALYSED_RATING} inclusive, in ascending order.
+- Every rating value must be a multiple of 100.
+- For a rating with submissions = 0, explicitly state that there are no non-accepted submissions at that rating and the data is insufficient.
+- Do not repeat the raw table. Interpret it.
+- Do not mention problems, topics, or techniques that are not implied by the supplied data.
+- Use competitive-programming terminology.
+- Return ONLY the JSON object. No markdown, no code fences, no extra text.`;
+}
 
-Rating-wise verdict stats:
-${data.verdictRatingWise}
-
-NOTES ABOUT DATA STRUCTURE (IMPORTANT FOR INTERPRETATION):
-
-verdictRatingWise[r] represents problems of rating (r × 100).
-Each verdictRatingWise[r][v] contains:
-
-verdictCount
-totalPassedTestCases
-avgPassedTestCases (to be inferred if zero)
-Only rated problems are included.
-Only non-AC submissions are analyzed.
-
-GOALS:
-Identify the user's effective rating comfort zone.
-Detect the rating at which failures spike sharply.
-Use verdict frequency + passed test cases to judge depth of understanding.
-High avgPassedTestCases ⇒ late-stage issues (edge cases / optimizations).
-Low avgPassedTestCases ⇒ rating exceeds conceptual readiness.
-Identify ratings where effort is wasted with low return.
-Identify ratings close to breakthrough needing refinement.
-Recommend optimal rating ranges to practice for fastest improvement.
-
-OUTPUT (STRICT – MUST FOLLOW):
-Return ONE array with EXACTLY TWO elements.
-
-[0] Overall assessment (string):
-
-~70 words
-
-Start with the user's handle with his name and starting like - ${data.userProfileData.user}, your problem-solving data has been compiled. Explore your strengths, trends, and improvement areas..
-
-Describe failure patterns across ratings (WA/TLE/MLE/CE).
-Identify the user's current skill ceiling rating.
-Identify the stretch zone vs danger zone.
-Strongest and weakest rating bands.
-Clear rating-based improvement strategy.
-Use exact counts or percentages from data.
-Be blunt, no praise, no fluff.
-
-[1] Rating-wise analysis (array):
-each element should be a object...first key should be rating and second key should be analysis
-Each index corresponds to rating = index × 100.
-from 800 to 3500 u have to make conclusions...in the rating u didnt find submission just report u didnt have submissions
-
-For each included rating (~60 words):
-
-Dominant failure verdict at this rating.
-What this verdict pattern implies about thinking mistakes.
-Interpretation of passed test cases.
-What problems at this rating expect conceptually.
-Why the user fails or partially succeeds here.
-Concrete, rating-appropriate improvement advice.
-
-FORMAT RULE (ABSOLUTE):
-
-Return ONLY raw JSON.
-No markdown, no backticks, no comments, no explanations.
-Output must be directly parsable by JSON.parse().
-
-RULES:
-
-Base conclusions strictly on provided data.
-Use relative comparison across ratings.
-Use competitive programming terminology.
-Align expectations with the user’s current rating and maxRating.
-Do NOT hallucinate topics, techniques, or unseen data.`;
-
-    try{
-        let resultResponse = await model.generateContent(prompt);
-        aiResponse = resultResponse.response.candidates[0].content.parts[0].text;
-        console.log(aiResponse)
+function splitResponse(raw) {
+    if (Array.isArray(raw)) {
+        return { overall: raw[0], items: raw[1] };
     }
-    catch(error){ 
-        aiResponse = JSON.stringify( generateRatingConclusions(data));
 
+    if (raw && typeof raw === "object") {
+        return {
+            overall: raw.overall ?? raw.summary ?? raw.assessment ?? raw[0],
+            items: raw.items ?? raw.ratings ?? raw.ratingAnalysis ?? raw.analysis ?? raw[1],
+        };
     }
-    return aiResponse;
+
+    throw new Error("AI response was not a JSON object or array");
+}
+
+function normaliseRatingAnalysis(raw) {
+    const { overall, items } = splitResponse(raw);
+
+    if (typeof overall !== "string" || !overall.trim()) {
+        throw new Error("AI response is missing the overall assessment");
+    }
+
+    // Accept either an array of items or an object keyed by rating, since some
+    // models prefer maps even when asked for an array.
+    const itemList = Array.isArray(items)
+        ? items
+        : items && typeof items === "object"
+            ? Object.entries(items).map(([rating, value]) =>
+                typeof value === "string" ? { rating, analysis: value } : { rating, ...value }
+            )
+            : [];
+
+    if (!itemList.length) {
+        throw new Error("AI response is missing the rating analysis array");
+    }
+
+    const byRating = new Map();
+
+    for (const item of itemList) {
+        if (!item || typeof item !== "object") continue;
+
+        const rawRating = item.rating ?? item.level ?? item.bucket;
+        const rating = Number(rawRating);
+        if (!Number.isFinite(rating)) continue;
+
+        const rounded = Math.round(rating / 100) * 100;
+        if (rounded < MIN_ANALYSED_RATING || rounded > MAX_ANALYSED_RATING) continue;
+
+        const analysis = String(item.analysis ?? item.text ?? item.summary ?? "").trim();
+        if (analysis) byRating.set(rounded, analysis);
+    }
+
+    const normalisedItems = ANALYSED_RATINGS.map((rating) => ({
+        rating,
+        analysis:
+            byRating.get(rating) ||
+            "No non-accepted submissions were recorded at this rating. There is not enough data to analyse your performance here.",
+    }));
+
+    return [overall.trim(), normalisedItems];
+}
+
+async function responseGenerator(data) {
+    const prompt = buildPrompt(data);
+    return generateAnalysis({ prompt, normalise: normaliseRatingAnalysis });
 }
 
 module.exports = responseGenerator;
-
+module.exports.buildPrompt = buildPrompt;
+module.exports.normaliseRatingAnalysis = normaliseRatingAnalysis;
+module.exports.summariseRatedData = summariseRatedData;

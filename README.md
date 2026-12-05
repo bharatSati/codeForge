@@ -1,8 +1,8 @@
 # CodeForge
 
-**CodeForge is a Codeforces practice-sheet generator and coaching dashboard.** It compares your Codeforces submission history with a stronger friend/tutor, finds problems in their history that you have not solved, groups those problems by rating or topic, and uses Google Gemini to turn your failure patterns into a personalised improvement report.
+**CodeForge is a Codeforces practice-sheet generator and coaching dashboard.** It compares your Codeforces submission history with a stronger friend/tutor, finds problems in their history that you have not solved, groups those problems by rating or topic, and uses an AI provider chain (Groq first, Gemini fallback) to turn your failure patterns into a personalised improvement report.
 
-> **Status:** early-stage personal project. The core flow works and the frontend builds, but the project does not yet have automated tests, CI, authentication, or a database of saved analyses. See [Known limitations](#12-known-limitations).
+> **Status:** early-stage personal project. The core flow works and the frontend builds, but the project does not yet have comprehensive automated tests, CI, authentication, or a database of saved analyses. See [Known limitations](#12-known-limitations).
 
 ---
 
@@ -45,7 +45,7 @@ CodeForge then:
 2. Studies **your non-accepted submissions** to identify where and how you fail.
 3. Builds a practice list from problems in **your tutor's history that you have not solved**.
 4. Groups that list either by **problem rating** (EPSILON) or by **topic/tag** (DELTA).
-5. Sends aggregated statistics to **Google Gemini**, which writes an overall assessment and a per-rating or per-topic analysis.
+5. Sends aggregated statistics to an **AI provider chain** (**Groq** first, **Gemini** as fallback), which writes an overall assessment and a per-rating or per-topic analysis.
 6. Shows the result as a wide, theme-aware dashboard with a rating/topic selector, progress indicator, written advice, a clustered problem grid, and a top-users side rail.
 
 ### The problem it solves
@@ -250,7 +250,7 @@ sequenceDiagram
     participant FE as React Frontend
     participant BE as Express Backend
     participant CF as Codeforces API
-    participant AI as Google Gemini
+    participant AI as Groq / Gemini
     participant DB as MongoDB
 
     U->>FE: Open landing page
@@ -266,7 +266,7 @@ sequenceDiagram
     BE->>BE: Compute tutor-solved problems not solved by user
     BE->>AI: Prompt with aggregated statistics
     AI-->>BE: Two-part JSON analysis
-    Note over BE: If the AI call fails,<br/>use deterministic templates
+    Note over AI: Groq is tried first;<br/>Gemini is the fallback.<br/>No fabricated analysis.
     BE->>DB: Increment epsilon_count / delta_count
     BE-->>FE: Analysis + practice sheet
     FE->>FE: Store result in React context
@@ -283,7 +283,7 @@ sequenceDiagram
 6. **Analyse the user's failures.** Every non-`OK` submission is counted by verdict, passed test count, rating, and topic.
 7. **Analyse the tutor's history.** The backend builds a set of problems the tutor has attempted or solved, excluding problems the user has already solved.
 8. **Compute the practice sheet.** Problems are grouped by rating (EPSILON) or tag (DELTA), with the tutor's acceptance rate and submission link.
-9. **Generate the narrative.** Aggregated statistics are sent to Gemini. If Gemini fails, rule-based templates produce a fallback analysis.
+9. **Generate the narrative.** Aggregated statistics are sent to Groq first. If Groq is not configured, errors, or returns invalid JSON, the same prompt is sent to Gemini. If every configured provider fails, the request returns an AI-unavailable error instead of fabricated analysis.
 10. **Increment a usage counter.** MongoDB collections `epsilon_count` and `delta_count` track how many analyses have been generated.
 11. **Return JSON.** The frontend stores it in context and renders the dashboard.
 12. **Interact.** The user switches rating/topic buttons; the advice and problem grid update instantly from the already-loaded data.
@@ -311,7 +311,7 @@ Alice opens `/enterDetails?flag=true`, enters `alice` and `bob`, and submits.
 - Selecting `dp` shows DP-specific advice and a list of DP problems from Bob's history that Alice has not solved.
 - A multi-tag problem may appear under more than one topic.
 
-The exact numbers and advice depend on both users' live Codeforces histories and on the Gemini response.
+The exact numbers and advice depend on both users' live Codeforces histories and on the AI provider response.
 
 ---
 
@@ -439,46 +439,59 @@ This is intended as a coverage indicator: **how much of the tutor's solved set t
 
 ### 5.8 AI-generated analysis
 
-The backend uses:
+The backend uses a small provider chain implemented in `backend/services/aiAnalysis.js`:
 
 ```text
-Model: gemini-2.5-flash
-SDK:   @google/generative-ai
+Priority 1: Groq (openai/gpt-oss-120b by default)
+Priority 2: Gemini (gemini-3.8-flash by default)
 ```
+
+The order is configurable with `AI_PROVIDER_ORDER`, and each model can be overridden with `GROQ_MODEL` and `GEMINI_MODEL`. If your provider account does not expose a configured model ID, set the matching model variable to one that is available on your account.
 
 The AI receives **aggregated statistics**, not raw source code and not the full submission list. The prompt contains:
 
 - The user's profile and ratings.
-- The fixed verdict list.
-- Overall verdict statistics.
-- Rating-wise or topic-wise verdict statistics.
-- Explicit instructions to infer root causes and avoid repeating raw data.
+- The fixed verdict list and overall verdict statistics.
+- A compact rating-wise or topic-wise summary, including submissions, average passed tests, and the dominant verdict.
+- Explicit instructions to infer root causes, avoid repeating raw data, and label ratings or topics with no submissions as having insufficient data.
 - Strict output-format instructions.
 
-The prompt asks for a **two-element JSON array**:
+The prompt asks for **one JSON object**:
+
+```json
+{
+  "overall": "Overall assessment...",
+  "items": [
+    { "rating": 800, "analysis": "Per-rating analysis..." }
+  ]
+}
+```
+
+For DELTA, each item uses a `topic` key instead of `rating`. The service strips Markdown code fences, extracts the first complete JSON value, parses it, and normalises the result into the frontend contract:
 
 ```text
 [0] Overall assessment (string)
 [1] Per-rating or per-topic analysis (array of objects)
 ```
 
-The backend strips Markdown code fences and parses the response with `JSON.parse`.
+Both providers are called with JSON output mode enabled (`response_format` for Groq, `responseMimeType` for Gemini) to reduce malformed responses. The route responses also include an `aiProvider` field (`"groq"` or `"gemini"`) so the active provider is visible while debugging.
 
-### 5.9 Deterministic fallback
+### 5.9 Provider failover and data-absence notes
 
-If the Gemini call fails, CodeForge does not leave the user with an empty page. Each AI module contains a rule-based fallback:
+There is **no rule-based or hard-coded analysis fallback**. For each request:
 
-- **EPSILON fallback**
-  - Computes total non-accepted submissions.
-  - Finds the highest rating where the average passed-test count is at least `6` → "comfort zone".
-  - Finds the first rating where the average is at most `2` → "breakdown point".
-  - Produces a generic overall narrative and one analysis per rating.
-- **DELTA fallback**
-  - Finds topics with average passed tests ≥ `6` → "strong topics".
-  - Finds topics with average passed tests ≤ `2` → "weak topics".
-  - Produces a generic overall narrative and one analysis per topic.
+1. Groq is tried first when `GROQ_API_KEY` is configured.
+2. If Groq is missing, fails, times out, or returns invalid/unusable JSON, Gemini is tried with the same prompt.
+3. If every configured provider fails, the API returns `type: 4` with HTTP `502`, or HTTP `503` when no provider key is configured. The frontend shows the error message from the response.
 
-The fallback output has the same shape as the AI output so the frontend does not need a separate rendering path.
+The AI is required to cover every analysed rating (`800`–`3500`, 28 entries) or every topic (20 entries). After parsing, the backend maps the model's items back onto that fixed order. If the model omits a rating or topic, the backend inserts a neutral data-absence note:
+
+```text
+No non-accepted submissions were recorded at this rating/topic.
+There is not enough data to analyse your performance here.
+```
+
+These notes are placeholders for missing evidence, not generated conclusions. All actual analysis text comes from the configured AI provider.
 
 ### 5.10 Usage counters
 
@@ -497,14 +510,15 @@ No per-user analysis is saved. The counters are the only writes to MongoDB in th
 |---|---|
 | A handle does not exist | Codeforces returns an error, and the API responds with a `type: 2` or `type: 3` error payload |
 | A handle is unrated | Profile fields such as rating may be missing; the app is designed primarily for rated users |
-| The user has no non-accepted submissions | All verdict counts stay at zero; the AI or fallback analysis has little to work with |
+| The user has no non-accepted submissions | All verdict counts stay at zero; the AI receives empty stats and must label the data as insufficient |
 | The user has no accepted problems | The tutor's full history becomes the candidate practice set |
 | The user has already solved everything the tutor solved | The practice sheet is empty, and the progress panel shows full coverage |
 | The tutor attempted a problem but never solved it | The problem may still appear, with a low or `0%` acceptance ratio and no usable solution link |
 | A problem has multiple tags | It appears in every matching DELTA topic |
 | A problem is unrated | It is skipped entirely |
 | The Codeforces API is down or rate-limits the server | The request fails with a generic error response |
-| Gemini returns malformed JSON | The request can fail with a server error; the deterministic fallback only covers an outright AI call failure |
+| Groq or Gemini returns malformed JSON | That provider is treated as failed; the other provider is tried. If both fail, the API returns `type: 4` |
+| No AI provider key is configured | The API returns HTTP `503` with a configuration error message |
 | The analysis page is refreshed | React context is cleared and the user is redirected to the details form |
 | More than 5 requests are made in a minute | The API returns HTTP `429` |
 
@@ -552,6 +566,7 @@ Generates the **EPSILON** (rating-wise) report.
   "type": 1,
   "user": "alice",
   "avatar": "https://userpic.codeforces.org/...",
+  "aiProvider": "groq",
   "parsed": [
     "alice, your problem-solving data has been compiled...",
     [
@@ -583,6 +598,7 @@ Generates the **EPSILON** (rating-wise) report.
 
 - `parsed[0]` is the overall assessment.
 - `parsed[1][0]` is the analysis for 800, `parsed[1][1]` for 900, and so on through 3500.
+- `aiProvider` is `"groq"` or `"gemini"` and identifies which provider produced the analysis.
 - `ratedArray[r]` contains problems with rating `r * 100`.
 - `solution` is a Codeforces submission ID, or the string `"NA"` if no accepted submission was found.
 - `acceptanceRate` is a string including the `%` sign.
@@ -600,6 +616,7 @@ Generates the **DELTA** (topic-wise) report.
   "type": 1,
   "user": "alice",
   "avatar": "https://userpic.codeforces.org/...",
+  "aiProvider": "gemini",
   "parsed": [
     "alice, here is a structured evaluation...",
     [
@@ -658,11 +675,21 @@ The current error handling is not fully standardised. Depending on the failure:
 }
 ```
 
+```json
+{
+  "type": 4,
+  "message": "AI analysis is temporarily unavailable. Please try again in a moment."
+}
+```
+
+AI failures return HTTP `502` when every configured provider fails, or HTTP `503` when no AI provider key is configured.
+
 Common causes:
 
 - Invalid or non-existent Codeforces handle.
 - Codeforces API rate limiting or downtime.
-- AI response that is not valid JSON.
+- Every configured AI provider failing, timing out, or returning unusable JSON.
+- No AI provider key configured.
 - MongoDB counter failure (logged, but does not normally fail the request).
 
 The global rate limiter can also return HTTP `429 Too Many Requests`.
@@ -746,7 +773,7 @@ verdictTopicWise[topicIndex][verdictIndex] = {
 }
 ```
 
-These objects are sent to Gemini as part of the prompt.
+These objects are summarised and sent to the active AI provider (Groq or Gemini) as part of the prompt.
 
 ### Frontend state
 
@@ -774,16 +801,16 @@ The data is **in memory only**. Refreshing the analysis page clears the context,
 │     Express 5 backend       │
 │  Route handlers             │
 │  Statistics engine          │
-│  AI prompt/fallback layer   │
+│  AI provider failover       │
 │  express-rate-limit         │
 └───────┬─────────┬───────────┘
         │         │
-        │         └──────────────────┐
-        ▼                            ▼
-┌───────────────┐          ┌──────────────────┐
-│ Codeforces API│          │ Google Gemini API│
-│ profiles      │          │ gemini-2.5-flash │
-│ submissions   │          └──────────────────┘
+        │         └──────────────────────────┐
+        ▼                                    ▼
+┌───────────────┐          ┌─────────────────────────┐
+│ Codeforces API│          │ Groq API (primary)      │
+│ profiles      │          │ Gemini API (fallback)   │
+│ submissions   │          └─────────────────────────┘
 └───────────────┘
         │
         ▼
@@ -816,7 +843,7 @@ The app uses `React.lazy` for page-level code splitting, wrapped in a `Suspense`
 | Express 5 | HTTP server and routing |
 | Axios | Codeforces API calls |
 | Mongoose | MongoDB connection and counter updates |
-| @google/generative-ai | Gemini access |
+| Native `fetch` | Groq and Gemini REST calls with timeouts |
 | express-rate-limit | Per-IP throttling |
 | dotenv | Environment variable loading |
 | cors | Cross-origin configuration |
@@ -826,7 +853,8 @@ The app uses `React.lazy` for page-level code splitting, wrapped in a `Suspense`
 | Service | Usage |
 |---|---|
 | Codeforces public API | Profile and submission data |
-| Google Gemini (`gemini-2.5-flash`) | Natural-language analysis |
+| Groq (`openai/gpt-oss-120b` by default) | Primary natural-language analysis |
+| Google Gemini (`gemini-3.8-flash` by default) | Fallback natural-language analysis |
 | MongoDB | Usage counters only |
 | Vercel | Frontend hosting (`vercel.json` SPA rewrite) |
 | Render | Backend hosting (default URL, overridable via `VITE_API_URL`) |
@@ -842,11 +870,17 @@ codeforge/
 │   ├── .env.example                # Local environment template
 │   ├── package.json
 │   ├── package-lock.json
+│   ├── config/
+│   │   └── analysis.js             # Shared verdict list, topic list, rating bounds
+│   ├── services/
+│   │   └── aiAnalysis.js           # Groq → Gemini failover, JSON extraction, errors
+│   ├── test/
+│   │   └── aiAnalysis.test.js      # Aggregation, normalisation, provider failover
 │   └── routes/
 │       ├── ratedQuestions.js       # EPSILON route + rating statistics engine
-│       ├── ratedQuestionsAI.js     # Gemini prompt + deterministic rating fallback
+│       ├── ratedQuestionsAI.js     # Rating prompt + response normalisation
 │       ├── topicWiseCF.js          # DELTA route + topic statistics engine
-│       ├── topicWiseAI.js          # Gemini prompt + deterministic topic fallback
+│       ├── topicWiseAI.js          # Topic prompt + response normalisation
 │       └── topicWiseLC.js          # Empty placeholder; not mounted
 │
 ├── frontend/
@@ -895,7 +929,7 @@ codeforge/
 
 - Node.js 20.19+ or 22.12+ (Vite 7 requires a recent Node version; this codebase has been used with Node 22)
 - npm
-- A Google Gemini API key (for AI analysis)
+- A Groq API key and/or a Google Gemini API key (at least one is required for AI analysis)
 - A MongoDB connection string (only needed for usage counters)
 - Internet access to reach the Codeforces API
 
@@ -911,9 +945,12 @@ Fill in `backend/.env`. A minimal local setup is:
 
 ```env
 DB_CONNECTION=mongodb://...
-AI_API_KEY=your-google-gemini-api-key
+GROQ_API_KEY=your-groq-api-key
+GEMINI_API_KEY=your-google-gemini-api-key
 PORT=5000
 ```
+
+At least one AI key is required. If both are present, Groq is tried first and Gemini is the fallback. Existing deployments can keep `AI_API_KEY` for Gemini; `GEMINI_API_KEY` takes precedence when both are set.
 
 Start the server in watch mode:
 
@@ -932,6 +969,12 @@ The server logs:
 ```text
 DB CONNECTED Successfully
 Server running on http://localhost:5000
+```
+
+Run the AI analysis tests (no network or API keys required) with:
+
+```bash
+npm test
 ```
 
 ### 10.2 Frontend
@@ -1001,7 +1044,7 @@ The production output is written to `frontend/dist`.
 
 - Deploy `backend/` to a Node host such as Render.
 - Start command: `npm start`
-- Set `DB_CONNECTION`, `AI_API_KEY`, and `PORT` (Render supplies `PORT` automatically).
+- Set `DB_CONNECTION`, `GROQ_API_KEY` and/or `GEMINI_API_KEY`, and `PORT` (Render supplies `PORT` automatically).
 - Set `FRONTEND_ORIGIN` to the deployed frontend URL.
 - If the backend URL changes, update `VITE_API_URL` in Vercel.
 
@@ -1014,7 +1057,13 @@ The production output is written to `frontend/dist`.
 | Variable | Service | Required | Purpose |
 |---|---|---|---|
 | `DB_CONNECTION` | Backend | Yes, for intended operation | MongoDB connection string for usage counters; counter failures are caught and logged |
-| `AI_API_KEY` | Backend | Yes for AI analysis | Google Gemini API key |
+| `GROQ_API_KEY` | Backend | One AI key required | Groq API key; the primary analysis provider |
+| `GEMINI_API_KEY` | Backend | One AI key required | Google Gemini API key; the fallback provider |
+| `AI_API_KEY` | Backend | Optional | Legacy alias for `GEMINI_API_KEY`; `GEMINI_API_KEY` takes precedence |
+| `AI_PROVIDER_ORDER` | Backend | Optional | Comma-separated provider order; defaults to `groq,gemini` |
+| `GROQ_MODEL` | Backend | Optional | Groq model ID; defaults to `openai/gpt-oss-120b` |
+| `GEMINI_MODEL` | Backend | Optional | Gemini model ID; defaults to `gemini-3.8-flash` |
+| `AI_TIMEOUT_MS` | Backend | Optional | Per-provider request timeout; defaults to `60000` |
 | `PORT` | Backend | Recommended | HTTP port; defaults to `5000` locally |
 | `FRONTEND_ORIGIN` | Backend | Optional | Single frontend origin allowed by CORS; defaults to `http://localhost:5173` |
 | `VITE_API_URL` | Frontend | Optional | Backend API base URL; set in `frontend/.env` locally and in the Vercel project in production |
@@ -1027,7 +1076,7 @@ Each analysis request performs:
 
 - 1 Codeforces `user.info` request (both handles).
 - 2 Codeforces `user.status` requests (one per handle).
-- 1 Gemini generation request.
+- 1 Groq generation request; if Groq fails, 1 Gemini generation request as fallback.
 - 1 MongoDB counter update.
 
 There is **no caching**. Result: repeated requests re-download both full submission histories and re-run the AI generation.
@@ -1042,7 +1091,7 @@ The global limit is 5 requests per minute per IP. Since one analysis is one requ
 
 - Only public Codeforces data is read: handles, ratings, avatars, submissions, verdicts, and tags.
 - No Codeforces password, cookie, or private data is requested.
-- Aggregated statistics and the user/tutor handles are sent to Google Gemini for analysis.
+- Aggregated statistics and the user/tutor handles are sent to Groq (primary) and, if the primary call fails, Google Gemini (fallback) for analysis.
 - The application does not save per-user reports to MongoDB. It only increments aggregate usage counters.
 - Server logs may contain AI responses and error details.
 - The app has no authentication, so anyone who can reach the API can use it (subject to rate limiting).
@@ -1069,7 +1118,7 @@ The global limit is 5 requests per minute per IP. Since one analysis is one requ
 
 ### Engineering limitations
 
-- **No automated tests.** There are no unit, integration, or end-to-end tests.
+- **Limited automated tests.** `backend/test/aiAnalysis.test.js` covers JSON extraction, aggregation, normalisation, and provider failover. There are no route-level, frontend, or end-to-end tests.
 - **No CI/CD workflow.** There is no GitHub Actions or equivalent configuration.
 - **Frontend lint is not clean.** `npm run lint` currently reports errors.
 - **No backend linting or formatting configuration.**
@@ -1087,10 +1136,10 @@ The global limit is 5 requests per minute per IP. Since one analysis is one requ
 
 Potential next steps, roughly in priority order:
 
-1. Add a test suite for the statistics engine and API routes.
+1. Expand the test suite to cover the statistics engine and API routes.
 2. Add GitHub Actions for lint, build, and tests.
 3. Add request validation and consistent error responses.
-4. Add caching for Codeforces and Gemini responses.
+4. Add caching for Codeforces and AI provider responses.
 5. Persist reports and support shareable report links.
 6. Add loading skeletons and a proper error boundary.
 7. Extract shared constants (`topicArray`, verdict list, rating bounds) into one module.
@@ -1147,7 +1196,7 @@ No. Only aggregate counters (`epsilon_count`, `delta_count`) are stored in Mongo
 ## 15. Credits and licence
 
 - **Codeforces** for the public API and problem data.
-- **Google Gemini** for the natural-language analysis.
+- **Groq** and **Google Gemini** for the natural-language analysis.
 - **React, Vite, Express, MongoDB, and the open-source ecosystem** for the underlying stack.
 - **Author/contact:** the navbar links to the author's LinkedIn profile.
 

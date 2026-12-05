@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const axios = require("axios");
 const ai = require("./topicWiseAI");
+const { VERDICTS, TOPICS } = require("../config/analysis");
 const mongoose  = require("mongoose");
 
 
@@ -37,8 +38,8 @@ router.get('/:user/:tutor',async (req,res)=>{
 
     let userData = userRawData.data.result,tutorData = tutorRawData.data.result;
 
-    let verdict = ["MEMORY_LIMIT_EXCEEDED","WRONG_ANSWER","TIME_LIMIT_EXCEEDED","COMPILATION_ERROR","RUNTIME_ERROR"];
-    let topicArray = ["implementation","math","brute force","sortings","binary search","two pointers","strings","bit manipulation","greedy","data structures","number theory","combinatorics","graphs","trees","dp","constructive algorithms","game theory","probabilities","geometry","interactive"];
+    const verdict = VERDICTS;
+    const topicArray = TOPICS;
     let verdictArray = [];
     for(let i = 0;i<verdict.length;i++) verdictArray.push({
         verdictCount: 0,
@@ -115,8 +116,19 @@ router.get('/:user/:tutor',async (req,res)=>{
     };
 
 
-    for(let i = 0;i<verdict.length;i++){
-        verdictArray[i].avgPassedTestCases = verdictArray[i].totalPassedTestCases/verdictArray[i].verdictCount;
+    // Derive averages once so the AI receives consistent, ready-to-use data.
+    for(let i = 0;i<verdictArray.length;i++){
+        verdictArray[i].avgPassedTestCases = verdictArray[i].verdictCount
+            ? verdictArray[i].totalPassedTestCases/verdictArray[i].verdictCount
+            : 0;
+    }
+    for(let i = 0;i<verdictTopicWise.length;i++){
+        for(let j = 0;j<verdictTopicWise[i].length;j++){
+            const entry = verdictTopicWise[i][j];
+            entry.avgPassedTestCases = entry.verdictCount
+                ? entry.totalPassedTestCases/entry.verdictCount
+                : 0;
+        }
     }
     
     
@@ -206,13 +218,19 @@ router.get('/:user/:tutor',async (req,res)=>{
         verdictTopicWise
     }
     
-     let aiData
-    try{ aiData = await ai(dataForAi) }
-    catch(error) {aiData = error}
+    let aiResult;
+    try {
+        aiResult = await ai(dataForAi);
+    } catch (error) {
+        console.error("Topic AI analysis failed:", error.message);
+        const statusCode = error.statusCode || 502;
+        const message = statusCode === 503
+            ? "AI analysis is not configured on this server yet."
+            : "AI analysis is temporarily unavailable. Please try again in a moment.";
+        return res.status(statusCode).json({ type: 4, message });
+    }
 
-    const badText = aiData;
-    const cleanedText = badText.replace(/```json/g, "").replace(/```/g, "").trim();
-    const parsed = JSON.parse(cleanedText);
+    const { parsed, provider: aiProvider } = aiResult;
 
 
     try{
@@ -232,7 +250,7 @@ router.get('/:user/:tutor',async (req,res)=>{
 
 
 
-    res.status(200).json({type:1,avatar:response.data.result[0].titlePhoto,user,parsed,userCompleted,total,questionArray}); 
+    res.status(200).json({type:1,avatar:response.data.result[0].titlePhoto,user,parsed,aiProvider,userCompleted,total,questionArray});
         })
 
     

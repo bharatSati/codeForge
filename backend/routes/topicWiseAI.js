@@ -1,209 +1,178 @@
-const data = require("./topicWiseCF");
-const { GoogleGenerativeAI } = require("@google/generative-ai");
-const ai = new GoogleGenerativeAI(process.env.AI_API_KEY);
+const { generateAnalysis } = require("../services/aiAnalysis");
+const { TOPICS } = require("../config/analysis");
 
-const model = ai.getGenerativeModel({
-    model:"gemini-2.5-flash",
-})
+/**
+ * Turn the route's nested topic counters into a compact, AI-friendly summary.
+ * This is data aggregation only; all conclusions come from the model.
+ */
+function summariseTopicData(data) {
+    const { verdict, verdictArray = [], verdictTopicWise = [], userProfileData = {} } = data;
 
-
-let topicArray = ["implementation","math","brute force","sortings","binary search","two pointers","strings","bit manipulation","greedy","data structures","number theory","combinatorics","graphs","trees","dp","constructive algorithms","game theory","probabilities","geometry","interactive"];
-
-// this analysis is made using ai using the data collected
-function generateTopicConclusions(data) {
-  const verdicts = data.verdict;
-  const topics = data.topicArray;
-  const topicWise = data.verdictTopicWise;
-  const user = data.userProfileData.user;
-
-  let totalSubs = 0;
-  const topicAnalysis = [];
-  const stats = [];
-
-  
-  for (let t = 0; t < topics.length; t++) {
-    const row = topicWise[t] || [];
-    let subs = 0;
-    let passed = 0;
-    let domVerdict = null;
-    let domCnt = 0;
-
-    row.forEach((v, i) => {
-      subs += v.verdictCount;
-      passed += v.totalPassedTestCases;
-
-      if (v.verdictCount > domCnt) {
-        domCnt = v.verdictCount;
-        domVerdict = verdicts[i];
-      }
+    const overall = verdictArray.map((entry, index) => {
+        const submissions = Number(entry?.verdictCount) || 0;
+        const passed = Number(entry?.totalPassedTestCases) || 0;
+        return {
+            verdict: verdict[index],
+            submissions,
+            avgPassedTestCases: submissions ? Number((passed / submissions).toFixed(2)) : 0,
+        };
     });
 
-    totalSubs += subs;
+    const totalSubmissions = overall.reduce((sum, entry) => sum + entry.submissions, 0);
 
-    stats.push({
-      topic: topics[t],
-      subs,
-      avg: subs ? passed / subs : 0,
-      domVerdict
+    const topicSummary = TOPICS.map((topic, topicIndex) => {
+        const row = verdictTopicWise[topicIndex] || [];
+        let submissions = 0;
+        let passed = 0;
+        let dominantVerdict = null;
+        let dominantCount = 0;
+
+        row.forEach((entry, index) => {
+            const count = Number(entry?.verdictCount) || 0;
+            submissions += count;
+            passed += Number(entry?.totalPassedTestCases) || 0;
+            if (count > dominantCount) {
+                dominantCount = count;
+                dominantVerdict = verdict[index];
+            }
+        });
+
+        return {
+            topic,
+            submissions,
+            avgPassedTestCases: submissions ? Number((passed / submissions).toFixed(2)) : 0,
+            dominantVerdict,
+        };
     });
-  }
 
-  
-  const strong = [];
-  const weak = [];
-
-  for (const s of stats) {
-    if (!s.subs) continue;
-    if (s.avg >= 6) strong.push(s.topic);
-    if (s.avg <= 2) weak.push(s.topic);
-  }
-
- 
-  const overall =
-`${user}, here is a structured evaluation of your topic-wise problem-solving behavior based on non-accepted submissions.
-
-1. A total of ${totalSubs} non-accepted submissions were analyzed across all problem topics.
-2. Topics such as ${strong.slice(0, 3).join(", ") || "a limited set"} demonstrate relative strength, where solutions often reach later test cases.
-3. Topics like ${weak.slice(0, 3).join(", ") || "certain areas"} show early failures, indicating conceptual or modeling gaps.
-4. This uneven distribution suggests topic-specific weaknesses rather than overall inconsistency.
-5. Prioritizing weaker topics at lower difficulty levels is likely to produce the fastest improvement.`;
-
-
-  stats.forEach(s => {
-    if (!s.subs) {
-      topicAnalysis.push({
-        topic: s.topic,
-        analysis:
-`1. No non-accepted submissions were recorded for this topic.
-2. This indicates either no attempts or complete avoidance.
-3. As a result, there is insufficient data to draw conclusions here.`
-      });
-      return;
-    }
-
-    let implication, advice;
-
-    if (s.avg >= 6) {
-      implication =
-        "solutions usually fail late, meaning the core logic is correct but breaks on edge cases or constraints.";
-      advice =
-        "Improve by focusing on boundary conditions, stress testing, and cleaner implementations.";
-    } else if (s.avg >= 3) {
-      implication =
-        "solutions show partial correctness, driven by the right idea but missing a critical observation.";
-      advice =
-        "Spend more time validating the complete approach before implementation.";
-    } else {
-      implication =
-        "solutions fail very early, indicating weak fundamentals or incorrect approach selection.";
-      advice =
-        "Rebuild this topic from basic patterns and easier problems.";
-    }
-
-    topicAnalysis.push({
-      topic: s.topic,
-      analysis:
-`1. The dominant verdict in this topic is ${s.domVerdict}, representing the most common failure type.
-2. The average number of passed test cases per submission is ${s.avg.toFixed(2)}.
-3. This indicates that submissions typically fail because ${implication}
-4. Strong performance in this topic requires solid modeling, pattern recognition, and constraint awareness.
-5. Recommended focus: ${advice}`
-    });
-  });
-
-  return [
-    overall,
-    topicAnalysis
-  ];
+    return {
+        user: userProfileData.user || "the user",
+        currentRating: userProfileData.rating ?? null,
+        maxRating: userProfileData.maxRating ?? null,
+        totalSubmissions,
+        overall,
+        topicSummary,
+    };
 }
 
+function buildPrompt(data) {
+    const summary = summariseTopicData(data);
 
+    return `Analyse this Codeforces player's RATED, NON-ACCEPTED submissions by TOPIC.
 
+DATA SCOPE
+- Only rated problems with a known rating are included.
+- Only non-accepted submissions are counted (WA, TLE, MLE, CE, RE).
+- A problem can belong to several topics, so topic totals can exceed the number of distinct submissions.
+- "avgPassedTestCases" is the average number of tests passed before failing. A high value means the idea was close; a low value means the approach or rating was likely too ambitious.
+- A topic with submissions = 0 has no evidence. Say that clearly and do not invent weaknesses for it.
 
-async function responseGenerator(data){   
-    let aiResponse;
-    let prompt = `
-        Analyze Codeforces non-accepted submissions to identify the user's shortcomings.
+PLAYER
+${JSON.stringify({
+    user: summary.user,
+    currentRating: summary.currentRating,
+    maxRating: summary.maxRating,
+}, null, 2)}
 
-        PRIMARY GOAL:
-        Turn verdict patterns into conclusions about the user's thinking and coding habits.
-        Do NOT repeat raw data unless needed to support a conclusion.
+OVERALL VERDICT TOTALS
+Total non-accepted submissions: ${summary.totalSubmissions}
+${JSON.stringify(summary.overall, null, 2)}
 
-        THINKING RULES (IMPORTANT):
-        - Always infer the *root cause* behind failures.
-        - Convert verdict patterns into *coding mistakes*.
-        - Explain *why* the user is failing, not just *how often*.
-        - Focus on conceptual gaps, bad habits, and incorrect approaches.
-        - Prefer explanations like:
-            "This indicates missing base cases"
-            "This suggests brute-force thinking"
-            "This points to weak edge-case handling"
-            "This implies poor complexity awareness"
+TOPIC-WISE DATA
+${JSON.stringify(summary.topicSummary, null, 2)}
 
-        DATA (non-AC only):
-        User: ${data.userProfileData}
-        Verdicts: ${data.verdict}
-        Verdict stats: ${data.verdictArray}
-        Topics (order matters): ${data.topicArray}
-        Topic-wise verdict stats (index-aligned): ${data.verdictTopicWise}
+WHAT TO INFER
+- The strongest and weakest topics, using relative comparisons rather than isolated numbers.
+- Whether failures are late-stage (edge cases, constraints, implementation) or early-stage (wrong model, wrong approach, weak fundamentals).
+- What the dominant verdict implies about the player's thinking and debugging habits in each topic.
+- Which topics are high-effort/low-return and which are close to a breakthrough.
+- The most useful topic and difficulty focus for the next practice block.
 
-        GOALS:
-        - Identify overall weaknesses and CP profile.
-        - Use verdict frequency + avgPassedTestCases.
-        - High avgPassedTestCases ⇒ late-stage issues (edge cases/optimization).
-        - Low avgPassedTestCases ⇒ conceptual or approach issues.
-        - Find high-effort, low-gain topics.
-        - Find near-success topics needing refinement.
-        - Recommend focus areas with max improvement.
+OUTPUT CONTRACT
+Return ONE JSON object with exactly these keys:
+{
+  "overall": "Start with the player's actual handle followed by a comma, then a direct ~110-word assessment. Use exact counts or percentages from the data. Name the strongest topics, the weakest topics, and a concrete practice strategy. No praise, no filler.",
+  "items": [
+    { "topic": "implementation", "analysis": "~60-word analysis for this topic..." }
+  ]
+}
 
-        OUTPUT (STRICT):
-        Return ONE array with TWO elements.
+HARD RULES
+- "items" must contain EXACTLY ${TOPICS.length} objects, one for every topic in the supplied data, in the same order.
+- Use the exact lowercase topic names from the data.
+- For a topic with submissions = 0, explicitly state that there are no non-accepted submissions for it and the data is insufficient.
+- Do not repeat the raw table. Interpret it.
+- Do not mention problems, techniques, or counts that are not implied by the supplied data.
+- Use competitive-programming terminology.
+- Return ONLY the JSON object. No markdown, no code fences, no extra text.`;
+}
 
-        [0] Overall assessment (string):
-        - 100 words approx
-        - Start with user's handle.
-        - Failure vs success patterns (WA/TLE/MLE etc.).
-        - Consistency across topics.
-        - Strongest & weakest areas.
-        - General improvement strategy.
-        - Use exact numbers/percentages from data.
-        - Be direct, no praise.
-
-        [1] Topic-wise analysis (array):
-        Each index maps to topicArray.
-        For each topic:- 100wordsapprox
-        - Dominant issue.
-        - Verdict pattern explanation.
-        - avgPassedTestCases interpretation.
-        - Specific improvement advice.
-
-
-        FORMAT RULE (CRITICAL):
-        - Return ONLY raw JSON.
-        - Do NOT wrap the output in markdown, code blocks, or backticks.
-        - Do NOT include explanations, comments, or extra text.
-        - The response must be directly parsable using JSON.parse().
-
-        RULES:
-        - Base analysis strictly on data.
-        - Use percentages/ratios.
-        - Compare topics relative to each other.
-        - Use CP-specific terminology.
-        - Match expectations to user's rating/rank.
-`;
-
-    try{
-        let resultResponse = await model.generateContent(prompt);
-        aiResponse = resultResponse.response;
-        console.log(aiResponse)
+function splitResponse(raw) {
+    if (Array.isArray(raw)) {
+        return { overall: raw[0], items: raw[1] };
     }
-    catch(error){ 
-         aiResponse = JSON.stringify( generateTopicConclusions(data));
 
-
+    if (raw && typeof raw === "object") {
+        return {
+            overall: raw.overall ?? raw.summary ?? raw.assessment ?? raw[0],
+            items: raw.items ?? raw.topics ?? raw.topicAnalysis ?? raw.analysis ?? raw[1],
+        };
     }
-    return aiResponse;
+
+    throw new Error("AI response was not a JSON object or array");
+}
+
+function normaliseTopicAnalysis(raw) {
+    const { overall, items } = splitResponse(raw);
+
+    if (typeof overall !== "string" || !overall.trim()) {
+        throw new Error("AI response is missing the overall assessment");
+    }
+
+    // Accept either an array of items or an object keyed by topic, since some
+    // models prefer maps even when asked for an array.
+    const itemList = Array.isArray(items)
+        ? items
+        : items && typeof items === "object"
+            ? Object.entries(items).map(([topic, value]) =>
+                typeof value === "string" ? { topic, analysis: value } : { topic, ...value }
+            )
+            : [];
+
+    if (!itemList.length) {
+        throw new Error("AI response is missing the topic analysis array");
+    }
+
+    const canonicalTopics = new Map(TOPICS.map((topic) => [topic.toLowerCase(), topic]));
+    const byTopic = new Map();
+
+    for (const item of itemList) {
+        if (!item || typeof item !== "object") continue;
+
+        const rawTopic = String(item.topic ?? item.name ?? item.tag ?? "").trim().toLowerCase();
+        const topic = canonicalTopics.get(rawTopic);
+        if (!topic) continue;
+
+        const analysis = String(item.analysis ?? item.text ?? item.summary ?? "").trim();
+        if (analysis) byTopic.set(topic, analysis);
+    }
+
+    const normalisedItems = TOPICS.map((topic) => ({
+        topic,
+        analysis:
+            byTopic.get(topic) ||
+            "No non-accepted submissions were recorded for this topic. There is not enough data to analyse your performance here.",
+    }));
+
+    return [overall.trim(), normalisedItems];
+}
+
+async function responseGenerator(data) {
+    const prompt = buildPrompt(data);
+    return generateAnalysis({ prompt, normalise: normaliseTopicAnalysis });
 }
 
 module.exports = responseGenerator;
-
+module.exports.buildPrompt = buildPrompt;
+module.exports.normaliseTopicAnalysis = normaliseTopicAnalysis;
+module.exports.summariseTopicData = summariseTopicData;

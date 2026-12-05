@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const axios = require("axios");
 const ai = require("./ratedQuestionsAI");
+const { VERDICTS } = require("../config/analysis");
 const mongoose  = require("mongoose");
 
 
@@ -33,7 +34,7 @@ router.get('/:user/:tutor',async (req,res)=>{
     
 
 
-    let verdict = ["MEMORY_LIMIT_EXCEEDED","WRONG_ANSWER","TIME_LIMIT_EXCEEDED","COMPILATION_ERROR","RUNTIME_ERROR"];
+    const verdict = VERDICTS;
     let verdictArray = [];
     for(let i = 0;i<verdict.length;i++) verdictArray.push({
         verdictCount: 0,
@@ -102,9 +103,22 @@ router.get('/:user/:tutor',async (req,res)=>{
             isTaken: 0,
         })
     };
-    
 
-    
+    // Derive averages once so the AI receives consistent, ready-to-use data.
+    for (let i = 0; i < verdictArray.length; i++) {
+        verdictArray[i].avgPassedTestCases = verdictArray[i].verdictCount
+            ? verdictArray[i].totalPassedTestCases / verdictArray[i].verdictCount
+            : 0;
+    }
+    for (let i = 0; i < verdictRatingWise.length; i++) {
+        for (let j = 0; j < verdictRatingWise[i].length; j++) {
+            const entry = verdictRatingWise[i][j];
+            entry.avgPassedTestCases = entry.verdictCount
+                ? entry.totalPassedTestCases / entry.verdictCount
+                : 0;
+        }
+    }
+
     let userCompleted = 0,total = 0; // Here userCompleted are the total questions that are the common question between user and tutor while total quetion are total question done by use...
     // Also total does not include the questions which are attempted by tutor but yet not accepted but remember those question will appear in final list
     
@@ -175,13 +189,19 @@ router.get('/:user/:tutor',async (req,res)=>{
         verdictRatingWise
     }
     
-    let aiData
-    try{ aiData = await ai(dataForAi) }
-    catch(error) {aiData = error}
+    let aiResult;
+    try {
+        aiResult = await ai(dataForAi);
+    } catch (error) {
+        console.error("Rated AI analysis failed:", error.message);
+        const statusCode = error.statusCode || 502;
+        const message = statusCode === 503
+            ? "AI analysis is not configured on this server yet."
+            : "AI analysis is temporarily unavailable. Please try again in a moment.";
+        return res.status(statusCode).json({ type: 4, message });
+    }
 
-    const badText = aiData;
-    const cleanedText = badText.replace(/```json/g, "").replace(/```/g, "").trim();
-    const parsed = JSON.parse(cleanedText);
+    const { parsed, provider: aiProvider } = aiResult;
 
     try{
         const increamentedCount = await mongoose.connection.db.collection("epsilon_count").findOneAndUpdate(
@@ -200,7 +220,7 @@ router.get('/:user/:tutor',async (req,res)=>{
 
 
 
-    res.status(200).json({type:1,user,parsed, avatar:response.data.result[0].titlePhoto,userCompleted,total,ratedArray}); 
+    res.status(200).json({type:1,user,parsed, aiProvider, avatar:response.data.result[0].titlePhoto,userCompleted,total,ratedArray});
         })
 
 
