@@ -1,0 +1,734 @@
+import "../componentsCSS/analyticsPanel.css";
+
+const VERDICT_LABELS = {
+    WRONG_ANSWER: "Wrong answer",
+    TIME_LIMIT_EXCEEDED: "Time limit",
+    MEMORY_LIMIT_EXCEEDED: "Memory limit",
+    RUNTIME_ERROR: "Runtime error",
+    COMPILATION_ERROR: "Compilation error",
+    PRESENTATION_ERROR: "Presentation error",
+    IDLENESS_LIMIT_EXCEEDED: "Idleness limit",
+    SECURITY_VIOLATED: "Security violation",
+    CRASHED: "Crashed",
+    CHALLENGED: "Challenged",
+    PARTIAL: "Partial",
+    FAILED: "Failed",
+};
+
+const CONFIDENCE_LABELS = {
+    high: "High confidence",
+    medium: "Medium confidence",
+    low: "Low confidence",
+    none: "Not enough data",
+};
+
+const MIN_RATING = 800;
+const MAX_RATING = 3500;
+
+function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+}
+
+function toNumber(value) {
+    if (value == null || value === "") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+}
+
+function formatNumber(value, digits = 0) {
+    const number = toNumber(value);
+    if (number == null) return "—";
+    return number.toLocaleString("en-US", {
+        maximumFractionDigits: digits,
+        minimumFractionDigits: 0,
+    });
+}
+
+function formatSigned(value, digits = 0) {
+    const number = toNumber(value);
+    if (number == null) return "—";
+    const formatted = formatNumber(Math.abs(number), digits);
+    if (number === 0) return "0";
+    return `${number > 0 ? "+" : "−"}${formatted}`;
+}
+
+function formatPercent(value) {
+    const number = toNumber(value);
+    if (number == null) return "—";
+    return `${Math.round(number * 100)}%`;
+}
+
+function titleCase(value) {
+    if (!value) return "";
+    return String(value).replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+const TOPIC_LABELS = {
+    dp: "DP",
+    "2-sat": "2-SAT",
+    "meet-in-the-middle": "Meet in the middle",
+    "divide and conquer": "Divide and conquer",
+    "dfs and similar": "DFS and similar",
+    "shortest paths": "Shortest paths",
+    "ternary search": "Ternary search",
+    "string suffix structures": "String suffix structures",
+    "flows": "Flows",
+};
+
+function formatTopic(value) {
+    if (!value) return "";
+    const key = String(value).toLowerCase();
+    return TOPIC_LABELS[key] || titleCase(value);
+}
+
+function formatProvider(provider) {
+    if (!provider) return null;
+    if (provider === "groq") return "Groq";
+    if (provider === "gemini") return "Gemini";
+    return titleCase(provider);
+}
+
+function clampRating(value) {
+    const number = toNumber(value);
+    if (number == null) return null;
+    return clamp(number, MIN_RATING, MAX_RATING);
+}
+
+function SolveCurve({ curve, zones, currentRating }) {
+    if (!curve.length) return null;
+
+    const width = 560;
+    const height = 164;
+    const pad = { top: 14, right: 12, bottom: 24, left: 34 };
+    const innerWidth = width - pad.left - pad.right;
+    const innerHeight = height - pad.top - pad.bottom;
+
+    const x = (rating) => (
+        pad.left +
+        ((clamp(rating, MIN_RATING, MAX_RATING) - MIN_RATING) / (MAX_RATING - MIN_RATING)) * innerWidth
+    );
+    const y = (probability) => (
+        pad.top + (1 - clamp(probability, 0, 1)) * innerHeight
+    );
+
+    const linePoints = curve
+        .map((point) => `${x(point.rating).toFixed(1)} ${y(point.probability).toFixed(1)}`)
+        .join(" L ");
+    const areaPath = `M ${x(curve[0].rating).toFixed(1)} ${y(0).toFixed(1)} L ${linePoints} L ${x(curve[curve.length - 1].rating).toFixed(1)} ${y(0).toFixed(1)} Z`;
+
+    const comfortMax = clampRating(zones.comfortMaxRating);
+    const stretchMin = clampRating(zones.stretchMinRating);
+    const stretchMax = clampRating(zones.stretchMaxRating);
+    const dangerFrom = clampRating(zones.dangerFromRating);
+
+    const zoneBands = [];
+    if (comfortMax != null) {
+        zoneBands.push({ key: "comfort", from: MIN_RATING, to: comfortMax, className: "analyticsSvgZoneComfort" });
+    }
+    if (stretchMin != null && stretchMax != null && stretchMax > stretchMin) {
+        zoneBands.push({ key: "stretch", from: stretchMin, to: stretchMax, className: "analyticsSvgZoneStretch" });
+    }
+    if (dangerFrom != null) {
+        zoneBands.push({ key: "danger", from: dangerFrom, to: MAX_RATING, className: "analyticsSvgZoneDanger" });
+    }
+
+    const probabilityTicks = [0, 0.5, 1];
+    const ratingTicks = [800, 1400, 2000, 2600, 3200, 3500];
+    const markerRating = clampRating(currentRating);
+    const markerLabelX = markerRating != null
+        ? clamp(x(markerRating), pad.left + 32, width - pad.right - 32)
+        : null;
+
+    const summary = curve
+        .filter((point) => [1000, 1500, 2000, 2500, 3000].includes(point.rating))
+        .map((point) => `${point.rating}: ${Math.round(point.probability * 100)}%`)
+        .join(", ");
+
+    return (
+        <svg
+            className="analyticsCurve"
+            viewBox={`0 0 ${width} ${height}`}
+            role="img"
+            aria-label={`Predicted solve probability by problem rating. ${summary}.`}
+        >
+            <title>Predicted solve probability by problem rating</title>
+            <defs>
+                <linearGradient id="analyticsCurveFill" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="rgba(var(--red-rgb), 0.18)" />
+                    <stop offset="100%" stopColor="rgba(var(--red-rgb), 0)" />
+                </linearGradient>
+            </defs>
+
+            {zoneBands.map((band) => {
+                const fromX = x(band.from);
+                const bandWidth = x(band.to) - fromX;
+                if (bandWidth <= 0) return null;
+                return (
+                    <rect
+                        key={band.key}
+                        className={band.className}
+                        x={fromX}
+                        y={pad.top}
+                        width={bandWidth}
+                        height={innerHeight}
+                        rx="3"
+                    />
+                );
+            })}
+
+            {probabilityTicks.map((tick) => (
+                <g key={tick}>
+                    <line
+                        className="analyticsCurveGrid"
+                        x1={pad.left}
+                        x2={width - pad.right}
+                        y1={y(tick)}
+                        y2={y(tick)}
+                    />
+                    <text
+                        className="analyticsCurveAxisLabel"
+                        x={pad.left - 7}
+                        y={y(tick) + 3}
+                        textAnchor="end"
+                    >
+                        {Math.round(tick * 100)}%
+                    </text>
+                </g>
+            ))}
+
+            {ratingTicks.map((tick) => (
+                <text
+                    key={tick}
+                    className="analyticsCurveAxisLabel"
+                    x={x(tick)}
+                    y={height - 6}
+                    textAnchor="middle"
+                >
+                    {tick}
+                </text>
+            ))}
+
+            <path className="analyticsCurveArea" d={areaPath} />
+            <path className="analyticsCurveLine" d={`M ${linePoints}`} />
+
+            {markerRating != null ? (
+                <g>
+                    <line
+                        className="analyticsCurveMarker"
+                        x1={x(markerRating)}
+                        x2={x(markerRating)}
+                        y1={pad.top}
+                        y2={pad.top + innerHeight}
+                    />
+                    <text
+                        className="analyticsCurveMarkerLabel"
+                        x={markerLabelX}
+                        y={pad.top + 10}
+                        textAnchor="middle"
+                    >
+                        Current {formatNumber(currentRating)}
+                    </text>
+                </g>
+            ) : null}
+        </svg>
+    );
+}
+
+function ZoneBar({ zones, currentRating }) {
+    const comfortMax = clampRating(zones.comfortMaxRating);
+    const stretchMin = clampRating(zones.stretchMinRating);
+    const stretchMax = clampRating(zones.stretchMaxRating);
+    const dangerFrom = clampRating(zones.dangerFromRating);
+
+    const percent = (rating) => (
+        ((clamp(rating, MIN_RATING, MAX_RATING) - MIN_RATING) / (MAX_RATING - MIN_RATING)) * 100
+    );
+
+    const bands = [];
+    if (comfortMax != null) {
+        bands.push({
+            key: "comfort",
+            from: MIN_RATING,
+            to: comfortMax,
+            className: "analyticsZoneBandComfort",
+        });
+    }
+    if (stretchMin != null && stretchMax != null && stretchMax > stretchMin) {
+        bands.push({
+            key: "stretch",
+            from: stretchMin,
+            to: stretchMax,
+            className: "analyticsZoneBandStretch",
+        });
+    }
+    if (dangerFrom != null) {
+        bands.push({
+            key: "danger",
+            from: dangerFrom,
+            to: MAX_RATING,
+            className: "analyticsZoneBandDanger",
+        });
+    }
+
+    const markerRating = clampRating(currentRating);
+    const markerLeft = markerRating != null
+        ? clamp(percent(markerRating), 4, 96)
+        : null;
+
+    return (
+        <div
+            className="analyticsZoneBar"
+            role="img"
+            aria-label={`Difficulty zones. Comfort up to ${formatNumber(zones.comfortMaxRating)}, stretch ${formatNumber(zones.stretchMinRating)} to ${formatNumber(zones.stretchMaxRating)}, danger from ${formatNumber(zones.dangerFromRating)}.`}
+        >
+            {bands.map((band) => {
+                const left = percent(band.from);
+                const width = Math.max(0, percent(band.to) - left);
+                if (width <= 0) return null;
+                return (
+                    <span
+                        key={band.key}
+                        className={`analyticsZoneBand ${band.className}`}
+                        style={{ left: `${left}%`, width: `${width}%` }}
+                    />
+                );
+            })}
+            {markerLeft != null ? (
+                <span className="analyticsZoneMarker" style={{ left: `${markerLeft}%` }} />
+            ) : null}
+        </div>
+    );
+}
+
+function contestPracticeHint(skill) {
+    const contest = toNumber(skill.contestAbility);
+    const practice = toNumber(skill.practiceAbility);
+    if (contest != null && practice != null) {
+        return `Contest ${formatNumber(contest)} · practice ${formatNumber(practice)}`;
+    }
+    if (contest != null) return `Practice data too small · contest ${formatNumber(contest)}`;
+    if (practice != null) return `Contest data too small · practice ${formatNumber(practice)}`;
+    return "Not enough data to compare yet";
+}
+
+function buildMetrics({ skill, player, dataQuality, tutor }) {
+    if (skill.available) {
+        return [
+            {
+                key: "ability",
+                label: "Estimated level",
+                value: formatNumber(skill.ability),
+                hint: `± ${formatNumber(skill.standardError)} uncertainty · ${formatSigned(skill.gapToCurrentRating)} vs current rating`,
+                primary: true,
+            },
+            {
+                key: "rating",
+                label: "Current rating",
+                value: formatNumber(skill.currentRating ?? player.rating),
+                hint: `Peak ${formatNumber(player.maxRating ?? skill.maxRating)}`,
+            },
+            {
+                key: "form",
+                label: "Recent form",
+                value: formatSigned(skill.formDelta),
+                hint: "Compared with career average",
+            },
+            {
+                key: "context",
+                label: "Contest vs practice",
+                value: formatSigned(skill.contestVsPracticeDelta),
+                hint: contestPracticeHint(skill),
+            },
+            {
+                key: "first-try",
+                label: "First-try level",
+                value: formatNumber(skill.firstTryAbility),
+                hint: "Estimated level before retries",
+            },
+        ];
+    }
+
+    return [
+        {
+            key: "submissions",
+            label: "Submissions",
+            value: formatNumber(dataQuality.submissions),
+            hint: `${formatNumber(dataQuality.uniqueProblems)} unique problems`,
+            primary: true,
+        },
+        {
+            key: "solved",
+            label: "Solved",
+            value: formatNumber(dataQuality.solvedProblems),
+            hint: `${formatNumber(dataQuality.unsolvedProblems)} attempted without AC`,
+        },
+        {
+            key: "contest",
+            label: "Contest",
+            value: formatNumber(dataQuality.attemptedInContest),
+            hint: "Problems tried in contests",
+        },
+        {
+            key: "practice",
+            label: "Practice",
+            value: formatNumber(dataQuality.attemptedInPractice),
+            hint: "Problems tried in practice",
+        },
+        {
+            key: "coverage",
+            label: "Tutor coverage",
+            value: formatPercent(tutor.coverage),
+            hint: (toNumber(tutor.tutorSolvedProblems) ?? 0) > 0
+                ? `${formatNumber(tutor.commonSolvedProblems)} of ${formatNumber(tutor.tutorSolvedProblems)} tutor problems also solved`
+                : "No tutor problems to compare with",
+        },
+    ];
+}
+
+export default function AnalyticsPanel({ analytics, provider }) {
+    if (!analytics) return null;
+
+    const skill = analytics.skill || {};
+    const zones = skill.zones || {};
+    const momentum = analytics.momentum || {};
+    const failures = analytics.failureModes || {};
+    const topicSignals = analytics.topicSignals || {};
+    const tutor = analytics.tutor || {};
+    const history = analytics.ratingHistory || {};
+    const language = analytics.language || {};
+    const dataQuality = analytics.dataQuality || {};
+    const player = analytics.player || {};
+    const recommendations = analytics.recommendedProblems || [];
+    const weakestTopics = topicSignals.weakest || [];
+    const strongestTopics = topicSignals.strongest || [];
+    const failureVerdicts = failures.byVerdict || [];
+    const maxFailureCount = Math.max(1, ...failureVerdicts.map((entry) => entry.count || 0));
+    const hasSkill = Boolean(skill.available);
+    const currentRating = skill.currentRating ?? player.rating ?? null;
+    const metrics = buildMetrics({ skill, player, dataQuality, tutor });
+    const coverageWidth = clamp(Math.round((toNumber(tutor.coverage) ?? 0) * 100), 0, 100);
+    const confidence = skill.confidence || "none";
+    const providerLabel = formatProvider(provider);
+
+    const gapItems = [
+        ...(tutor.topicGaps || []).slice(0, 2).map((gap) => `${formatTopic(gap.topic)} +${gap.missing}`),
+        ...(tutor.ratingGaps || []).slice(0, 2).map((gap) => `${formatNumber(gap.rating)} +${gap.missing}`),
+    ];
+
+    const daysActive = toNumber(momentum.daysSinceLastActivity);
+    const lastActiveLabel = daysActive == null
+        ? "no recent activity"
+        : daysActive < 1
+            ? "active today"
+            : `last active ${formatNumber(daysActive, 1)} ${daysActive === 1 ? "day" : "days"} ago`;
+
+    const hasFailures = (toNumber(failures.failedSubmissions) ?? 0) > 0;
+    const momentumLine1 = [
+        momentum.submissionsLast30Days != null
+            ? `${formatNumber(momentum.submissionsLast30Days)} submissions in 30 days`
+            : null,
+        momentum.solvedProblemsLast90Days != null
+            ? `${formatNumber(momentum.solvedProblemsLast90Days)} solved in 90 days`
+            : null,
+    ].filter(Boolean).join(" · ");
+    const momentumLine2 = [
+        momentum.currentStreakDays != null
+            ? `${formatNumber(momentum.currentStreakDays)}-day streak`
+            : null,
+        momentum.activeDaysLast90Days != null
+            ? `${formatNumber(momentum.activeDaysLast90Days)} active days in 90 days`
+            : null,
+    ].filter(Boolean).join(" · ");
+    const momentumLine3 = [
+        momentum.submissionsPerWeekLast90Days != null
+            ? `${formatNumber(momentum.submissionsPerWeekLast90Days, 1)} submissions per week`
+            : null,
+        momentum.longestGapDays != null
+            ? `longest break ${formatNumber(momentum.longestGapDays)} days`
+            : null,
+    ].filter(Boolean).join(" · ");
+    const hasRecentActivity = Boolean(
+        momentumLine1 || momentumLine2 || momentumLine3 || daysActive != null
+    );
+    const hasTutorData = (toNumber(tutor.tutorSolvedProblems) ?? 0) > 0;
+    const metaParts = [
+        `Based on ${formatNumber(dataQuality.submissions)} rated submissions`,
+        `${formatNumber(dataQuality.uniqueProblems)} problems`,
+        CONFIDENCE_LABELS[confidence] || titleCase(confidence),
+    ];
+    if (language.primaryLanguage) metaParts.push(`Mostly ${language.primaryLanguage}`);
+    if (providerLabel) metaParts.push(`AI by ${providerLabel}`);
+
+    return (
+        <section className="analyticsPanel" aria-labelledby="analytics-heading">
+            <header className="analyticsHeader">
+                <h2 id="analytics-heading" className="analyticsHeading">Performance profile</h2>
+                <p className="analyticsMeta">{metaParts.join(" · ")}</p>
+            </header>
+
+            <div className="analyticsStats">
+                {metrics.map((metric) => (
+                    <div
+                        key={metric.key}
+                        className={`analyticsStat${metric.primary ? " analyticsStatPrimary" : ""}`}
+                        title={metric.hint}
+                    >
+                        <span className="analyticsStatLabel">{metric.label}</span>
+                        <strong className="analyticsStatValue">{metric.value}</strong>
+                        <span className="analyticsStatHint">{metric.hint}</span>
+                    </div>
+                ))}
+            </div>
+
+            <div className="analyticsBody">
+                <section className="analyticsSection analyticsCurveSection" aria-label="Solve probability">
+                    <div className="analyticsSectionHead">
+                        <h3 className="analyticsLabel">Solve probability</h3>
+                        <span className="analyticsSectionMeta">Chance to solve by rating</span>
+                    </div>
+
+                    {hasSkill && skill.solveCurve?.length ? (
+                        <>
+                            <SolveCurve
+                                curve={skill.solveCurve}
+                                zones={zones}
+                                currentRating={currentRating}
+                            />
+                            <ZoneBar zones={zones} currentRating={currentRating} />
+                            <div className="analyticsLegend">
+                                <span>
+                                    <i className="analyticsDot analyticsDotComfort" aria-hidden="true" />
+                                    Comfortable ≤ {formatNumber(zones.comfortMaxRating)}
+                                </span>
+                                <span>
+                                    <i className="analyticsDot analyticsDotStretch" aria-hidden="true" />
+                                    Stretch {formatNumber(zones.stretchMinRating)}–{formatNumber(zones.stretchMaxRating)}
+                                </span>
+                                <span>
+                                    <i className="analyticsDot analyticsDotDanger" aria-hidden="true" />
+                                    Too hard ≥ {formatNumber(zones.dangerFromRating)}
+                                </span>
+                            </div>
+                            {history.available ? (
+                                <p className="analyticsLine">
+                                    {formatNumber(history.contests)} contests · peak{" "}
+                                    {formatNumber(history.peakRating)} · last change {formatSigned(history.lastDelta)} ·
+                                    last 30 days {formatSigned(history.deltaLast30Days)}
+                                </p>
+                            ) : null}
+                        </>
+                    ) : (
+                        <p className="analyticsEmptyState">
+                            {skill.reason || "Not enough rated attempts to fit the solve-probability curve."}
+                        </p>
+                    )}
+                </section>
+
+                <section className="analyticsSection analyticsRiskSection" aria-label="Failure mix and momentum">
+                    <div className="analyticsSectionHead">
+                        <h3 className="analyticsLabel">Failure mix</h3>
+                        <span className="analyticsSectionMeta">{formatNumber(failures.failedSubmissions)} failed</span>
+                    </div>
+
+                    {failureVerdicts.length ? (
+                        <ul className="analyticsFailureList">
+                            {failureVerdicts.slice(0, 4).map((entry) => {
+                                const share = (entry.count / maxFailureCount) * 100;
+                                return (
+                                    <li
+                                        key={entry.verdict}
+                                        className="analyticsFailureRow"
+                                        title={`${entry.count} ${VERDICT_LABELS[entry.verdict] || titleCase(entry.verdict)} failures`}
+                                    >
+                                        <span className="analyticsFailureName">
+                                            {VERDICT_LABELS[entry.verdict] || titleCase(entry.verdict)}
+                                        </span>
+                                        <span className="analyticsFailureTrack">
+                                            <span
+                                                className="analyticsFailureFill"
+                                                style={{ width: `${Math.max(4, share)}%` }}
+                                            />
+                                        </span>
+                                        <span className="analyticsFailureValue">{formatNumber(entry.count)}</span>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    ) : (
+                        <p className="analyticsEmptyState">No failed submissions in the sample.</p>
+                    )}
+
+                    {hasFailures ? (
+                        <p className="analyticsLine">
+                            {formatNumber(failures.pretestFailures)} failed before the final tests ·{" "}
+                            {formatNumber(failures.systemTestFailures)} failed in final tests ·{" "}
+                            {formatNumber(failures.avgPassedTestsOnFailure, 1)} tests passed on average before failing
+                        </p>
+                    ) : null}
+
+                    <div className="analyticsSubsection">
+                        <div className="analyticsSectionHead">
+                            <h3 className="analyticsLabel">Momentum</h3>
+                            <span className="analyticsSectionMeta">{lastActiveLabel}</span>
+                        </div>
+                        {hasRecentActivity ? (
+                            <>
+                                {momentumLine1 ? <p className="analyticsLine">{momentumLine1}</p> : null}
+                                {momentumLine2 ? <p className="analyticsLine">{momentumLine2}</p> : null}
+                                {momentumLine3 ? <p className="analyticsLine">{momentumLine3}</p> : null}
+                            </>
+                        ) : (
+                            <p className="analyticsLine">No rated activity recorded in the last 90 days.</p>
+                        )}
+                    </div>
+                </section>
+
+                <section className="analyticsSection analyticsTopicSection" aria-label="Topic signals and tutor coverage">
+                    <div className="analyticsSectionHead">
+                        <h3 className="analyticsLabel">Topic signals</h3>
+                        <span className="analyticsSectionMeta">
+                            {formatNumber(topicSignals.attemptedTopics)} topics attempted
+                        </span>
+                    </div>
+
+                    {weakestTopics.length ? (
+                        <>
+                            <div className="analyticsTopicBlock">
+                                <span className="analyticsMicroLabel">Weakest · level / gap</span>
+                                <div className="analyticsTopicList">
+                                    {weakestTopics.slice(0, 3).map((topic) => {
+                                        const weakness = toNumber(topic.weaknessScore);
+                                        return (
+                                            <div
+                                                key={topic.topic}
+                                                className="analyticsTopicRow"
+                                                title={`${formatNumber(topic.attempted)} attempted, ${formatNumber(topic.solved)} solved, ${formatPercent(topic.solveRate)} solve rate`}
+                                            >
+                                                <span className="analyticsTopicName">{formatTopic(topic.topic)}</span>
+                                                <span className="analyticsTopicNums">
+                                                    <strong>{formatNumber(topic.ability)}</strong>
+                                                    {weakness != null ? (
+                                                        <em>
+                                                            {weakness > 0
+                                                                ? `−${formatNumber(weakness)}`
+                                                                : `+${formatNumber(Math.abs(weakness))}`}
+                                                        </em>
+                                                    ) : null}
+                                                </span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {strongestTopics.length ? (
+                                <div className="analyticsTopicBlock">
+                                    <span className="analyticsMicroLabel">Strongest · level</span>
+                                    <div className="analyticsStrengthList">
+                                        {strongestTopics.slice(0, 4).map((topic) => (
+                                            <span
+                                                key={topic.topic}
+                                                className="analyticsStrength"
+                                                title={`${formatNumber(topic.attempted)} attempted, ${formatPercent(topic.solveRate)} solve rate`}
+                                            >
+                                                {formatTopic(topic.topic)} <em>{formatNumber(topic.ability)}</em>
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : null}
+                        </>
+                    ) : (
+                        <p className="analyticsEmptyState">
+                            Not enough attempts in any topic to fit a topic-specific ability yet.
+                        </p>
+                    )}
+
+                    <div className="analyticsSubsection">
+                        <div className="analyticsSectionHead">
+                            <h3 className="analyticsLabel">Tutor coverage</h3>
+                            <span className="analyticsSectionMeta">
+                                {formatNumber(tutor.tutorSolvedProblems)} solved
+                            </span>
+                        </div>
+                        {hasTutorData ? (
+                            <>
+                                <div className="analyticsCoverageLine">
+                                    <strong>{formatPercent(tutor.coverage)}</strong>
+                                    <span>
+                                        You also solved {formatNumber(tutor.commonSolvedProblems)} of{" "}
+                                        {formatNumber(tutor.tutorSolvedProblems)} tutor-solved problems
+                                    </span>
+                                </div>
+                                <div className="analyticsProgressTrack" aria-hidden="true">
+                                    <div
+                                        className="analyticsProgressFill"
+                                        style={{ width: `${coverageWidth}%` }}
+                                    />
+                                </div>
+                                <p className="analyticsLine">
+                                    {formatNumber(tutor.newProblems)} new ·{" "}
+                                    {formatNumber(tutor.previouslyFailedProblems)} failed before ·{" "}
+                                    {formatNumber(tutor.neverAttemptedProblems)} never tried
+                                </p>
+                                {gapItems.length ? (
+                                    <p className="analyticsLine analyticsGapLine">
+                                        <span>Missing vs tutor</span>
+                                        <span className="analyticsGapList">
+                                            {gapItems.map((item, index) => (
+                                                <span key={`${item}-${index}`}>{item}</span>
+                                            ))}
+                                        </span>
+                                    </p>
+                                ) : null}
+                            </>
+                        ) : (
+                            <p className="analyticsEmptyState">
+                                No tutor-solved problems are available to compare with yet.
+                            </p>
+                        )}
+                    </div>
+                </section>
+            </div>
+
+            {recommendations.length ? (
+                <div className="analyticsNext">
+                    <h3 className="analyticsLabel">Next up</h3>
+                    <div className="analyticsNextList">
+                        {recommendations.slice(0, 3).map((problem, index) => {
+                            const probability = clamp(
+                                toNumber(problem.predictedSolveProbability) ?? 0,
+                                0,
+                                1
+                            );
+                            const href = `https://codeforces.com/contest/${problem.contestId}/problem/${problem.index}`;
+                            return (
+                                <a
+                                    key={problem.key || `${problem.contestId}-${problem.index}`}
+                                    className="analyticsNextItem"
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={problem.reason || `Open ${problem.name} on Codeforces`}
+                                    aria-label={`Open problem ${problem.name} on Codeforces`}
+                                >
+                                    <span className="analyticsNextIndex" aria-hidden="true">
+                                        {String(index + 1).padStart(2, "0")}
+                                    </span>
+                                    <span className="analyticsNextBody">
+                                        <strong>{problem.name}</strong>
+                                        <em>
+                                            {formatNumber(problem.rating)} ·{" "}
+                                            {formatTopic(problem.topic || "mixed")} ·{" "}
+                                            {formatPercent(probability)} chance to solve
+                                        </em>
+                                    </span>
+                                </a>
+                            );
+                        })}
+                    </div>
+                </div>
+            ) : null}
+        </section>
+    );
+}

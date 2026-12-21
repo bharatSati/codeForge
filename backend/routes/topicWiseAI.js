@@ -102,11 +102,18 @@ WHAT TO INFER
 OUTPUT CONTRACT
 Return ONE JSON object with exactly these keys:
 {
-  "overall": "Start with the player's actual handle followed by a comma, then a direct ~110-word assessment. Use exact counts or percentages from the data. Name the strongest topics, the weakest topics, and a concrete practice strategy. No praise, no filler.",
+  "overall": "<handle>, <one-sentence bottom line>\n\n<~60 words on what the data shows: strongest topics, weakest topics, main failure pattern>\n\n<~50 words on what to practise next>",
   "items": [
-    { "topic": "implementation", "analysis": "~60-word analysis for this topic..." }
+    { "topic": "implementation", "analysis": "~60-word plain-English analysis for this topic..." }
   ]
 }
+
+CLARITY RULES
+- Write for a strong competitive programmer who has not seen the data. Plain, direct English; one idea per sentence; sentences under 25 words.
+- Explain any term that is not everyday competitive-programming language the first time it appears.
+- Use exact counts or percentages only where they support a point; do not list more than three numbers in one sentence.
+- Do not write one dense paragraph. Separate the three parts of "overall" with blank lines (\n\n in JSON).
+- Each topic item should be 2-4 short sentences: what happens in this topic, what it means, what to do. Do not stack statistics.
 
 HARD RULES
 - "items" must contain EXACTLY ${TOPICS.length} objects, one for every topic in the supplied data, in the same order.
@@ -114,7 +121,7 @@ HARD RULES
 - For a topic with submissions = 0, explicitly state that there are no non-accepted submissions for it and the data is insufficient.
 - Do not repeat the raw table. Interpret it.
 - Do not mention problems, techniques, or counts that are not implied by the supplied data.
-- Use competitive-programming terminology.
+- Use competitive-programming terminology, but no unexplained model jargon or field names.
 - Return ONLY the JSON object. No markdown, no code fences, no extra text.`;
 }
 
@@ -168,7 +175,18 @@ WHAT TO INFER
 
 OUTPUT
 Return ONE JSON object:
-{"overall":"<handle>, <140-190 words: strongest topics; weakest topics with enough evidence; dominant failure; contest-vs-practice or momentum; 2-week plan. Exact numbers. Plain text. No praise.>","items":[{"topic":"implementation","analysis":"<60-95 words interpreting this topic>"}]}
+{"overall":"<handle>, <one-sentence bottom line>\n\n<evidence paragraph>\n\n<2-week plan paragraph>","items":[{"topic":"implementation","analysis":"<60-90 words in 2-4 short sentences>"}]}
+
+CLARITY RULES
+- Write for a strong competitive programmer who has not seen the evidence. Use plain, direct English: one idea per sentence, sentences under 25 words, no filler or praise.
+- "overall" must be 140-190 words in exactly three short paragraphs separated by blank lines (\n\n in JSON):
+  1. Start with the handle followed by a comma and a one-sentence bottom line: strongest topics, real topic gaps, main blocker.
+  2. What the evidence shows: strongest topics, weakest topics with enough evidence, and the strongest behavioural signal (failure type, contest vs practice, or momentum). Use at most two key numbers per sentence.
+  3. What to do in the next two weeks: a concrete, prioritised plan with topics, what to fix first, and what to avoid.
+- Explain model terms in plain words on first use: "estimated level" = fitted ability on the problem-rating scale; "uncertainty ± N" = error margin around that estimate; "gap" = how far a topic sits below your overall level; "first try" = solved on the first submission; "near miss" = failed after passing most tests.
+- Never output raw field names or unexplained model jargon ("1PL", "sigmoid", "logistic", "SE", "weaknessScore", "formDelta", "contestVsPracticeDelta"). Write "uncertainty ± N", not "SE".
+- Round percentages to whole numbers. Use exact numbers only where they support a point; do not list more than three numbers in one sentence.
+- Each topic item must be 60-90 words in 2-4 short sentences: (a) what happens in this topic, (b) what it means in plain terms, (c) what to practise or avoid. Start with the observation, not the topic name. Do not stack statistics.
 
 HARD RULES
 - items: EXACTLY ${TOPICS.length} objects, one per topic in the supplied data, in the same order, using exact lowercase topic names. Required topics: ${TOPICS.join(", ")}. Do not omit any, including the final "interactive" entry; stopping before it is a failed answer.
@@ -176,10 +194,10 @@ HARD RULES
 - attempted>0: use real counts/rates; if ability is null, say the sample is too small for a stable estimate. Hard minimum 60 words; entries under 45 words are invalid.
 - Interpret rows for practice; do not restate the table. Never claim solved exceeds attempts.
 - Do not mention unsupported problems, techniques, or counts.
-- A negative weaknessScore means the topic is stronger than the player's overall ability. If no topic has a clearly positive weaknessScore (roughly above 50) with acceptable confidence, say there is no material topic gap; do not manufacture a weakness from noise.
-- If confidence is low or standardError is large, call the estimate noisy.
+- A topic with a negative weakness score is stronger than the player's overall level. If no topic sits clearly below the overall level (gap roughly above 50 points) with acceptable confidence, say there is no material topic gap; do not manufacture a weakness from noise.
+- If confidence is low or standard error is large, call the estimate noisy.
 - If skillModel.available is false, do not invent ability or zones; say the sample is too small.
-- Use competitive-programming terminology. Return ONLY the JSON object, no markdown or prose.`;
+- Use competitive-programming terminology, but no unexplained model jargon or field names. Return ONLY the JSON object, no markdown or prose.`;
 }
 
 function buildPrompt(data) {
@@ -231,15 +249,25 @@ function topicDataNote(row) {
         return "No rated attempts were recorded for this topic. There is not enough data to analyse your performance here.";
     }
     const ability = row.ability == null
-        ? "not fitted"
-        : `${Math.round(row.ability)} (SE ${row.standardError ?? "n/a"}, ${row.confidence || "n/a"} confidence)`;
+        ? "not estimated"
+        : `${Math.round(row.ability)} (uncertainty ± ${row.standardError ?? "n/a"}, ${row.confidence || "n/a"} confidence)`;
     const weakness = row.weaknessScore == null
         ? "n/a"
         : Math.round(row.weaknessScore * 10) / 10;
     const attempts = `${row.attempted} attempt${row.attempted === 1 ? "" : "s"}`;
     const solved = `${row.solved} solve${row.solved === 1 ? "" : "s"}`;
     const failures = `${row.failureSubmissions} failed submission${row.failureSubmissions === 1 ? "" : "s"}`;
-    return `The AI response omitted this topic. Computed data only: ${attempts}, ${solved}, ${failures}, first-try rate ${formatRate(row.firstTryACRate)}, near-miss rate ${formatRate(row.nearMissRate)}, ability ${ability}, weaknessScore ${weakness}, dominant failure ${row.dominantFailureVerdict || "none"}.`;
+    return `The AI response omitted this topic. Computed data only: ${attempts}, ${solved}, ${failures}, first-try rate ${formatRate(row.firstTryACRate)}, near-miss rate ${formatRate(row.nearMissRate)}, estimated level ${ability}, gap from average ${weakness}, most common failure ${row.dominantFailureVerdict || "none"}.`;
+}
+
+function cleanProse(text) {
+    return String(text)
+        .replace(/\r\n?/g, "\n")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n[ \t]+/g, "\n")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
 }
 
 function normaliseTopicAnalysis(raw, evidence) {
@@ -276,7 +304,7 @@ function normaliseTopicAnalysis(raw, evidence) {
         const topic = canonicalTopics.get(rawTopic);
         if (!topic) continue;
 
-        const analysis = String(item.analysis ?? item.text ?? item.summary ?? "").trim();
+        const analysis = cleanProse(item.analysis ?? item.text ?? item.summary ?? "");
         if (analysis) byTopic.set(topic, analysis);
     }
 
@@ -293,7 +321,7 @@ function normaliseTopicAnalysis(raw, evidence) {
         "topic"
     );
 
-    return [overall.trim(), normalisedItems];
+    return [cleanProse(overall), normalisedItems];
 }
 
 async function responseGenerator(data) {

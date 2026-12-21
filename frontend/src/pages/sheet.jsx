@@ -9,6 +9,7 @@ import  QuestionPallete  from '../components/questionPallete.jsx'
 import  Card1  from '../components/card1.jsx'
 import  Navbar  from '../components/navbar.jsx'
 import  AdviceBox  from '../components/adviceBox.jsx'
+import  AnalyticsPanel  from '../components/analyticsPanel.jsx'
 import  SelectRandom  from '../components/selectRandom.jsx'
 import { toast } from "react-toastify"
 
@@ -69,6 +70,10 @@ export default function RatingWiseRoute({flag}){
 
                 <div className="sheetContent">
                     <div className="reportPanel">
+                        <AnalyticsPanel
+                            analytics = {activeData?.analytics}
+                            provider = {activeData?.aiProvider}
+                        />
                         <AdviceBox content = {analysis || ""} contentKey = {selectionKey} />
 
                         <section className="sheetProblems" aria-labelledby="problems-heading">

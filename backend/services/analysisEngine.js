@@ -997,6 +997,224 @@ function buildTutorComparison({
     };
 }
 
+function summariseTopic(topic) {
+    return {
+        topic: topic.topic,
+        ability: topic.ability ?? null,
+        weaknessScore: topic.weaknessScore ?? null,
+        weaknessRank: topic.weaknessRank ?? null,
+        confidence: topic.confidence ?? "none",
+        attempted: topic.attempted ?? 0,
+        solved: topic.solved ?? 0,
+        solveRate: topic.solveRate ?? null,
+        firstTryACRate: topic.firstTryACRate ?? null,
+        nearMissCount: topic.nearMissCount ?? 0,
+        dominantFailureVerdict: topic.dominantFailureVerdict ?? null,
+    };
+}
+
+function summariseBand(band) {
+    if (!band) return null;
+    return {
+        rating: band.rating,
+        attempted: band.attempted,
+        solved: band.solved,
+        solveRate: band.solveRate,
+        nearMissCount: band.nearMissCount,
+        dominantFailureVerdict: band.dominantFailureVerdict ?? null,
+    };
+}
+
+/**
+ * Build the compact payload consumed by the frontend analytics panel.
+ *
+ * The evidence object is intentionally rich for the AI prompt, but the UI only
+ * needs the headline signals. Keeping this separate from the prompt formatter
+ * lets both consumers evolve without leaking raw submission data to the client.
+ */
+function buildAnalyticsSummary(evidence = {}) {
+    const skillModel = evidence.skillModel || {};
+    const overall = skillModel.overall || {};
+    const zones = skillModel.zones || {};
+    const topicProfile = Array.isArray(evidence.topicProfile) ? evidence.topicProfile : [];
+    const ratingProfile = Array.isArray(evidence.ratingProfile) ? evidence.ratingProfile : [];
+    const momentum = evidence.momentum || {};
+    const failureModes = evidence.failureModes || {};
+    const tutorComparison = evidence.tutorComparison || {};
+    const ratingHistory = evidence.ratingHistory || {};
+    const languageProfile = evidence.languageProfile || {};
+    const dataQuality = evidence.dataQuality || {};
+    const player = evidence.player || {};
+
+    const attemptedTopics = topicProfile.filter((topic) => topic.attempted > 0);
+    const ratedTopics = attemptedTopics.filter((topic) => topic.ability != null);
+    const rankedTopics = [...ratedTopics].sort(
+        (a, b) => (b.weaknessScore ?? 0) - (a.weaknessScore ?? 0)
+    );
+    // Split the ranked list so the weakest and strongest topics never overlap.
+    // With a small number of topics both panels still get a signal.
+    const weakTopicCount = Math.min(5, Math.ceil(rankedTopics.length / 2));
+    const strongTopicCount = Math.min(5, rankedTopics.length - weakTopicCount);
+    const weakTopics = rankedTopics.slice(0, weakTopicCount);
+    const strongTopics = [...rankedTopics].reverse().slice(0, strongTopicCount);
+
+    const activeBands = ratingProfile.filter((band) => band.attempted > 0);
+    const rankedBands = activeBands.filter((band) => band.attempted >= 3);
+    const strongestBand = [...rankedBands]
+        .sort((a, b) => (b.solveRate ?? 0) - (a.solveRate ?? 0))[0] || null;
+    const weakestBand = [...rankedBands]
+        .sort((a, b) => (a.solveRate ?? 0) - (b.solveRate ?? 0))[0] || null;
+
+    const failuresByVerdict = (failureModes.byVerdict || [])
+        .filter((entry) => entry.verdict !== "OK" && entry.verdict !== "SKIPPED")
+        .slice(0, 6)
+        .map((entry) => ({
+            verdict: entry.verdict,
+            count: entry.count,
+            share: entry.share,
+        }));
+
+    const solveCurve = (skillModel.solveCurve || [])
+        .filter((point) => point.rating >= MIN_ANALYSED_RATING && point.rating <= MAX_ANALYSED_RATING)
+        .map((point) => ({
+            rating: point.rating,
+            probability: point.solveProbability,
+        }));
+
+    const topGaps = (entries = [], label) => [...entries]
+        .filter((entry) => entry.missing > 0)
+        .sort((a, b) => b.missing - a.missing)
+        .slice(0, 5)
+        .map((entry) => ({
+            [label]: entry[label],
+            tutorSolved: entry.tutorSolved,
+            userSolved: entry.userSolved,
+            missing: entry.missing,
+        }));
+
+    return {
+        version: evidence.version || "skill-v1",
+        generatedAt: evidence.generatedAt || null,
+        player: {
+            handle: player.handle ?? null,
+            rating: player.rating ?? null,
+            maxRating: player.maxRating ?? null,
+            rank: player.rank ?? null,
+            maxRank: player.maxRank ?? null,
+        },
+        skill: {
+            available: Boolean(skillModel.available),
+            reason: skillModel.reason ?? null,
+            ability: overall.ability ?? null,
+            scale: overall.scale ?? null,
+            standardError: overall.standardError ?? null,
+            confidence: overall.confidence ?? "none",
+            sampleSize: overall.n ?? 0,
+            solveRate: overall.solveRate ?? null,
+            currentRating: skillModel.currentRating ?? null,
+            maxRating: skillModel.maxRating ?? null,
+            gapToCurrentRating: skillModel.gapToCurrentRating ?? null,
+            formDelta: skillModel.formDelta ?? null,
+            historicalAbility: skillModel.historical?.ability ?? null,
+            firstTryAbility: skillModel.firstTry?.ability ?? null,
+            contestAbility: skillModel.contest?.ability ?? null,
+            practiceAbility: skillModel.practice?.ability ?? null,
+            contestVsPracticeDelta: skillModel.contestVsPracticeDelta ?? null,
+            zones: {
+                comfortMaxRating: zones.comfortMaxRating ?? null,
+                stretchMinRating: zones.stretchMinRating ?? null,
+                stretchMaxRating: zones.stretchMaxRating ?? null,
+                dangerFromRating: zones.dangerFromRating ?? null,
+            },
+            solveCurve,
+        },
+        momentum: {
+            daysSinceLastActivity: momentum.daysSinceLastActivity ?? null,
+            submissionsLast30Days: momentum.submissionsLast30Days ?? 0,
+            submissionsLast90Days: momentum.submissionsLast90Days ?? 0,
+            submissionsPerWeekLast90Days: momentum.submissionsPerWeekLast90Days ?? null,
+            solvedProblemsLast30Days: momentum.solvedProblemsLast30Days ?? 0,
+            solvedProblemsLast90Days: momentum.solvedProblemsLast90Days ?? 0,
+            currentStreakDays: momentum.currentStreakDays ?? 0,
+            longestGapDays: momentum.longestGapDays ?? 0,
+            recentFormDelta: momentum.recentFormDelta ?? null,
+        },
+        failureModes: {
+            totalSubmissions: failureModes.totalSubmissions ?? 0,
+            acceptedSubmissions: failureModes.acceptedSubmissions ?? 0,
+            failedSubmissions: failureModes.failedSubmissions ?? 0,
+            byVerdict: failuresByVerdict,
+            pretestFailures: failureModes.pretestFailures ?? 0,
+            systemTestFailures: failureModes.systemTestFailures ?? 0,
+            avgPassedTestsOnFailure: failureModes.avgPassedTestsOnFailure ?? null,
+        },
+        topicSignals: {
+            weakest: weakTopics.map(summariseTopic),
+            strongest: strongTopics.map(summariseTopic),
+            attemptedTopics: attemptedTopics.length,
+        },
+        ratingBands: {
+            strongest: summariseBand(strongestBand),
+            weakest: summariseBand(weakestBand),
+            activeBands: activeBands.length,
+        },
+        tutor: {
+            tutorSolvedProblems: tutorComparison.tutorSolvedProblems ?? 0,
+            commonSolvedProblems: tutorComparison.commonSolvedProblems ?? 0,
+            coverage: tutorComparison.coverage ?? null,
+            newProblems: tutorComparison.newProblems ?? 0,
+            previouslyFailedProblems: tutorComparison.previouslyFailedProblems ?? 0,
+            neverAttemptedProblems: tutorComparison.neverAttemptedProblems ?? 0,
+            ratingGaps: topGaps(tutorComparison.ratingGaps, "rating"),
+            topicGaps: topGaps(tutorComparison.topicGaps, "topic"),
+        },
+        ratingHistory: {
+            available: Boolean(ratingHistory.available),
+            contests: ratingHistory.contests ?? 0,
+            currentRating: ratingHistory.currentRating ?? null,
+            peakRating: ratingHistory.peakRating ?? null,
+            lastDelta: ratingHistory.lastDelta ?? null,
+            deltaLast30Days: ratingHistory.deltaLast30Days ?? null,
+            deltaLast90Days: ratingHistory.deltaLast90Days ?? null,
+            averageDelta: ratingHistory.averageDelta ?? null,
+            volatilityLast10Contests: ratingHistory.volatilityLast10Contests ?? null,
+            trendPerContestLast10: ratingHistory.trendPerContestLast10 ?? null,
+        },
+        language: {
+            primaryLanguage: languageProfile.primaryLanguage ?? null,
+            languages: (languageProfile.languages || []).slice(0, 3).map((entry) => ({
+                language: entry.language,
+                submissions: entry.submissions,
+                acceptanceRate: entry.acceptanceRate,
+            })),
+        },
+        recommendedProblems: (tutorComparison.recommendedProblems || []).slice(0, 8).map((problem) => ({
+            key: problem.key,
+            contestId: problem.contestId,
+            index: problem.index,
+            name: problem.name,
+            rating: problem.rating,
+            topic: problem.topic,
+            predictedSolveProbability: problem.predictedSolveProbability,
+            recommendationScore: problem.recommendationScore,
+            reason: problem.reason,
+            userAttempted: Boolean(problem.userAttempted),
+            userNearMiss: Boolean(problem.userNearMiss),
+            globalSolvedCount: problem.globalSolvedCount ?? null,
+            tutorAttempts: problem.tutorAttempts ?? null,
+        })),
+        dataQuality: {
+            submissions: dataQuality.submissions ?? 0,
+            uniqueProblems: dataQuality.uniqueProblems ?? 0,
+            solvedProblems: dataQuality.solvedProblems ?? 0,
+            unsolvedProblems: dataQuality.unsolvedProblems ?? 0,
+            attemptedInContest: dataQuality.attemptedInContest ?? 0,
+            attemptedInPractice: dataQuality.attemptedInPractice ?? 0,
+            modelConfidence: dataQuality.modelConfidence ?? "none",
+        },
+    };
+}
+
 function buildAnalysisEvidence({
     userProfile = {},
     userSubmissions = [],
@@ -1089,5 +1307,6 @@ module.exports = {
     buildLanguageProfile,
     rankPracticeProblems,
     buildTutorComparison,
+    buildAnalyticsSummary,
     buildAnalysisEvidence,
 };

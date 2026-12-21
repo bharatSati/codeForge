@@ -6,6 +6,7 @@ const {
     buildProblemStates,
     fitAbility,
     buildAnalysisEvidence,
+    buildAnalyticsSummary,
 } = require("../services/analysisEngine");
 const { ANALYSED_RATINGS, TOPICS } = require("../config/analysis");
 const ratedAI = require("../routes/ratedQuestionsAI");
@@ -235,6 +236,86 @@ test("analysis evidence covers every rating and topic with real counts", () => {
     assert.equal(evidence.ratingHistory.deltaLast30Days, 50);
 });
 
+test("analytics summary exposes the UI contract without raw submissions", () => {
+    const userSubmissions = [
+        ...Array.from({ length: 7 }, (_, index) => submission({
+            contestId: 700 + index,
+            index: "A",
+            rating: 1200,
+            verdict: "OK",
+            tags: ["dp"],
+            createdAt: NOW - 600 + index,
+        })),
+        submission({
+            contestId: 720,
+            index: "B",
+            rating: 1600,
+            verdict: "WRONG_ANSWER",
+            testset: "TESTS",
+            passedTestCount: 4,
+            tags: ["graphs"],
+            createdAt: NOW - 500,
+        }),
+    ];
+    const tutorSubmissions = [
+        submission({ contestId: 800, index: "C", rating: 1300, verdict: "OK", tags: ["dp"] }),
+        submission({ contestId: 801, index: "D", rating: 1400, verdict: "OK", tags: ["graphs"] }),
+    ];
+
+    const evidence = buildAnalysisEvidence({
+        userProfile: { user: "alice", rating: 1300, maxRating: 1400 },
+        userSubmissions,
+        tutorSubmissions,
+        userRatingHistory: [
+            {
+                contestId: 1,
+                contestName: "Round 1",
+                rank: 100,
+                oldRating: 1250,
+                newRating: 1300,
+                ratingUpdateTimeSeconds: NOW - 5 * 24 * 60 * 60,
+            },
+        ],
+    });
+    const analytics = buildAnalyticsSummary(evidence);
+
+    assert.equal(analytics.version, "skill-v1");
+    assert.equal(analytics.player.handle, "alice");
+    assert.equal(analytics.skill.available, true);
+    assert.equal(analytics.skill.ability, evidence.skillModel.overall.ability);
+    assert.equal(analytics.skill.solveCurve.length, ANALYSED_RATINGS.length);
+    assert.equal(analytics.skill.solveCurve[0].rating, 800);
+    assert.equal(analytics.skill.solveCurve.at(-1).rating, 3500);
+    assert.equal(analytics.topicSignals.weakest[0].topic, "dp");
+    assert.equal(analytics.recommendedProblems.length, 2);
+    assert.ok("predictedSolveProbability" in analytics.recommendedProblems[0]);
+    assert.ok(analytics.recommendedProblems[0].key);
+    assert.ok(analytics.failureModes.byVerdict.every((entry) => entry.verdict !== "OK"));
+    assert.equal(analytics.failureModes.byVerdict[0].verdict, "WRONG_ANSWER");
+    assert.equal(analytics.tutor.coverage, 0);
+    assert.equal(analytics.ratingHistory.contests, 1);
+    assert.equal(analytics.language.primaryLanguage, "GNU C++17");
+    assert.equal(analytics.dataQuality.submissions, 8);
+    assert.equal(JSON.stringify(analytics).includes("userSubmissions"), false);
+});
+
+test("analytics summary keeps skill-unavailable histories explicit", () => {
+    const evidence = buildAnalysisEvidence({
+        userProfile: { user: "newbie", rating: 800, maxRating: 800 },
+        userSubmissions: [],
+        tutorSubmissions: [],
+        userRatingHistory: [],
+    });
+    const analytics = buildAnalyticsSummary(evidence);
+
+    assert.equal(analytics.skill.available, false);
+    assert.equal(analytics.skill.ability, null);
+    assert.deepEqual(analytics.skill.solveCurve, []);
+    assert.deepEqual(analytics.topicSignals.weakest, []);
+    assert.deepEqual(analytics.recommendedProblems, []);
+    assert.equal(analytics.dataQuality.modelConfidence, "none");
+});
+
 test("empty histories produce an explicit unavailable model, not invented facts", () => {
     const evidence = buildAnalysisEvidence({
         userProfile: { user: "newbie", rating: 800, maxRating: 800 },
@@ -265,9 +346,13 @@ test("prompts switch to the evidence pack when it is supplied", () => {
     assert.match(ratedPrompt, /RATING TABLE/);
     assert.match(ratedPrompt, /EVIDENCE \(JSON\)/);
     assert.match(ratedPrompt, /EXACTLY 28 objects/);
+    assert.match(ratedPrompt, /CLARITY RULES/);
+    assert.match(ratedPrompt, /exactly three short paragraphs/);
     assert.match(topicPrompt, /TOPIC TABLE/);
     assert.match(topicPrompt, /EVIDENCE \(JSON\)/);
     assert.match(topicPrompt, /EXACTLY 20 objects/);
+    assert.match(topicPrompt, /CLARITY RULES/);
+    assert.match(topicPrompt, /exactly three short paragraphs/);
 });
 
 test("normalisers reject a systematically too-brief analysis", () => {

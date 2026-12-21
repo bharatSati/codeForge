@@ -468,7 +468,7 @@ The engine builds:
 - **Rating history** — current/peak rating, recent deltas, volatility, trend, and recent contests.
 - **Tutor comparison** — coverage, new problems, previously failed problems, never-attempted problems, rating/topic gaps, and a ranked list of recommended next problems with a predicted solve probability and a reason.
 
-The recommended problems are also returned in the API response as `recommendedProblems`, and the per-rating and per-topic problem buckets are ordered so the highest-ranked recommendations appear first. The frontend does not need to change to benefit from this ordering.
+The recommended problems are also returned in the API response as `recommendedProblems`, and the per-rating and per-topic problem buckets are ordered so the highest-ranked recommendations appear first. A compact UI-ready summary is returned as `analytics` and rendered in the frontend analytics panel: ability and confidence, solve-probability curve, comfort/stretch/danger zones, recent form, contest-vs-practice gap, failure mix, topic signals, momentum, tutor coverage, rating history, and ranked recommendations.
 
 ### 5.9 AI-generated analysis
 
@@ -665,6 +665,7 @@ Generates the **EPSILON** (rating-wise) report.
 - `aiProvider` is `"groq"` or `"gemini"` and identifies which provider produced the analysis.
 - `ratedArray[r]` contains problems with rating `r * 100`. Each bucket is sorted so the highest-ranked `recommendedProblems` appear first.
 - `recommendedProblems` is the ranked list produced by the evidence engine. It contains the predicted solve probability, tutor effort, global solve count, and a short reason for each recommendation.
+- `analytics` is the compact, UI-ready summary of the evidence engine used by the frontend analytics panel. It contains `player`, `skill`, `momentum`, `failureModes`, `topicSignals`, `ratingBands`, `tutor`, `ratingHistory`, `language`, `recommendedProblems`, and `dataQuality`. It is `null` only if evidence computation failed.
 - `solution` is a Codeforces submission ID, or the string `"NA"` if no accepted submission was found.
 - `acceptanceRate` is a string including the `%` sign.
 
@@ -729,6 +730,7 @@ Generates the **DELTA** (topic-wise) report.
 - `questionArray[i]` contains problems for topic `i`. Each bucket is sorted so the highest-ranked `recommendedProblems` appear first.
 - A problem can appear in multiple topic arrays if it has multiple tags.
 - `recommendedProblems` has the same shape as in the EPSILON response.
+- `analytics` has the same shape as in the EPSILON response.
 
 ### Error responses
 
@@ -990,6 +992,7 @@ codeforge/
 │       │   ├── ratingPallete.jsx   # Rating/topic selector
 │       │   ├── progressPallete.jsx # userCompleted / total
 │       │   ├── adviceBox.jsx       # Per-rating/topic analysis text
+│       │   ├── analyticsPanel.jsx  # Evidence-engine analytics dashboard
 │       │   ├── questionPallete.jsx # Clustered problem grid
 │       │   └── selectRandom.jsx    # Random top-user suggestions
 │       ├── context/
@@ -1271,7 +1274,7 @@ The evidence engine ranks tutor-solved problems that you have not solved. The sc
 - How much the tutor struggled with it.
 - Global solve count and topic/rating diversity.
 
-The per-rating and per-topic sheets place the highest-ranked recommendations first. The full ranked list is also returned as `recommendedProblems`.
+The per-rating and per-topic sheets place the highest-ranked recommendations first. The full ranked list is also returned as `recommendedProblems`, while the analytics panel shows the top ranked picks with predicted solve probabilities and reasons.
 
 ### Why is a problem showing `NA` for the solution?
 

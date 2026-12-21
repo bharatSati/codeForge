@@ -104,11 +104,18 @@ WHAT TO INFER
 OUTPUT CONTRACT
 Return ONE JSON object with exactly these keys:
 {
-  "overall": "Start with the player's actual handle followed by a comma, then a direct ~110-word assessment. Use exact counts or percentages from the data. Name the strongest band, the breakdown band, and a concrete practice strategy. No praise, no filler.",
+  "overall": "<handle>, <one-sentence bottom line>\n\n<~60 words on what the data shows: strongest band, breakdown band, main failure pattern>\n\n<~50 words on what to practise next>",
   "items": [
-    { "rating": 800, "analysis": "~60-word analysis for this rating..." }
+    { "rating": 800, "analysis": "~60-word plain-English analysis for this rating..." }
   ]
 }
+
+CLARITY RULES
+- Write for a strong competitive programmer who has not seen the data. Plain, direct English; one idea per sentence; sentences under 25 words.
+- Explain any term that is not everyday competitive-programming language the first time it appears.
+- Use exact counts or percentages only where they support a point; do not list more than three numbers in one sentence.
+- Do not write one dense paragraph. Separate the three parts of "overall" with blank lines (\n\n in JSON).
+- Each rating item should be 2-4 short sentences: what happens at this rating, what it means, what to do. Do not stack statistics.
 
 HARD RULES
 - "items" must contain EXACTLY ${ANALYSED_RATINGS.length} objects, one for every rating from ${MIN_ANALYSED_RATING} to ${MAX_ANALYSED_RATING} inclusive, in ascending order.
@@ -116,7 +123,7 @@ HARD RULES
 - For a rating with submissions = 0, explicitly state that there are no non-accepted submissions at that rating and the data is insufficient.
 - Do not repeat the raw table. Interpret it.
 - Do not mention problems, topics, or techniques that are not implied by the supplied data.
-- Use competitive-programming terminology.
+- Use competitive-programming terminology, but no unexplained model jargon or field names.
 - Return ONLY the JSON object. No markdown, no code fences, no extra text.`;
 }
 
@@ -170,18 +177,29 @@ WHAT TO INFER
 
 OUTPUT
 Return ONE JSON object:
-{"overall":"<handle>, <140-190 words: ability vs rating with confidence; comfort/stretch/danger; dominant failure; contest-vs-practice or momentum; 2-week plan. Exact numbers. Plain text. No praise.>","items":[{"rating":800,"analysis":"<60-95 words interpreting this band>"}]}
+{"overall":"<handle>, <one-sentence bottom line>\n\n<evidence paragraph>\n\n<2-week plan paragraph>","items":[{"rating":800,"analysis":"<60-90 words in 2-4 short sentences>"}]}
+
+CLARITY RULES
+- Write for a strong competitive programmer who has not seen the evidence. Use plain, direct English: one idea per sentence, sentences under 25 words, no filler or praise.
+- "overall" must be 140-190 words in exactly three short paragraphs separated by blank lines (\n\n in JSON):
+  1. Start with the handle followed by a comma and a one-sentence bottom line: current level, main strength, main blocker.
+  2. What the evidence shows: one clear strength, the main blocker, and the strongest behavioural signal (failure type, contest vs practice, or momentum). Use at most two key numbers per sentence.
+  3. What to do in the next two weeks: a concrete, prioritised plan with rating range, what to fix first, and what to stop.
+- Explain model terms in plain words on first use: "estimated level" = fitted ability on the problem-rating scale; "uncertainty ± N" = error margin around that estimate; "comfort / stretch / too-hard bands" = problem ratings where you should be reliable / stretched / overextended; "first try" = solved on the first submission; "near miss" = failed after passing most tests.
+- Never output raw field names or unexplained model jargon ("1PL", "sigmoid", "logistic", "SE", "formDelta", "weaknessScore", "contestVsPracticeDelta"). Write "uncertainty ± N", not "SE".
+- Round percentages to whole numbers. Use exact numbers only where they support a point; do not list more than three numbers in one sentence.
+- Each rating item must be 60-90 words in 2-4 short sentences: (a) what happens in this band, (b) what it means in plain terms, (c) what to practise or avoid. Start with the observation, not "At rating X". Do not stack statistics.
 
 HARD RULES
 - items: EXACTLY ${ANALYSED_RATINGS.length} objects, every rating ${MIN_ANALYSED_RATING}-${MAX_ANALYSED_RATING} in ascending order, multiples of 100. Required ratings: ${ANALYSED_RATINGS.join(", ")}.
 - attempted=0: say there is no rated attempt at that band and the data is insufficient; do not invent a weakness.
-- attempted>0: use real counts/rates; compare observedSolveRate with predictedSolveProbability when both exist. Hard minimum 60 words; entries under 45 words are invalid.
+- attempted>0: use real counts/rates; compare observed solve rate with predicted solve probability when both exist. Hard minimum 60 words; entries under 45 words are invalid.
 - Interpret rows for practice; do not restate the table. Never claim solved exceeds attempts.
 - A band with observedSolveRate near 1 but a low firstTryRate is mastered with iteration cost. Describe the cost, not an inability or deficiency.
 - Do not mention unsupported problems, topics, techniques, or counts.
 - If confidence is low or standardError is large, call the estimate noisy.
 - If skillModel.available is false, do not invent ability or zones; say the sample is too small.
-- Use competitive-programming terminology. Return ONLY the JSON object, no markdown or prose.`;
+- Use competitive-programming terminology, but no unexplained model jargon or field names. Return ONLY the JSON object, no markdown or prose.`;
 }
 
 function buildPrompt(data) {
@@ -235,7 +253,17 @@ function ratingDataNote(row) {
     const attempts = `${row.attempted} attempt${row.attempted === 1 ? "" : "s"}`;
     const solved = `${row.solved} solve${row.solved === 1 ? "" : "s"}`;
     const failures = `${row.failureSubmissions} failed submission${row.failureSubmissions === 1 ? "" : "s"}`;
-    return `The AI response omitted this rating band. Computed data only: ${attempts}, ${solved}, ${failures}, first-try rate ${formatRate(row.firstTryACRate)}, near-miss rate ${formatRate(row.nearMissRate)}, dominant failure ${row.dominantFailureVerdict || "none"}.`;
+    return `The AI response omitted this rating band. Computed data only: ${attempts}, ${solved}, ${failures}, first-try rate ${formatRate(row.firstTryACRate)}, near-miss rate ${formatRate(row.nearMissRate)}, most common failure ${row.dominantFailureVerdict || "none"}.`;
+}
+
+function cleanProse(text) {
+    return String(text)
+        .replace(/\r\n?/g, "\n")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n[ \t]+/g, "\n")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
 }
 
 function normaliseRatingAnalysis(raw, evidence) {
@@ -274,7 +302,7 @@ function normaliseRatingAnalysis(raw, evidence) {
         const rounded = Math.round(rating / 100) * 100;
         if (rounded < MIN_ANALYSED_RATING || rounded > MAX_ANALYSED_RATING) continue;
 
-        const analysis = String(item.analysis ?? item.text ?? item.summary ?? "").trim();
+        const analysis = cleanProse(item.analysis ?? item.text ?? item.summary ?? "");
         if (analysis) byRating.set(rounded, analysis);
     }
 
@@ -291,7 +319,7 @@ function normaliseRatingAnalysis(raw, evidence) {
         "rating band"
     );
 
-    return [overall.trim(), normalisedItems];
+    return [cleanProse(overall), normalisedItems];
 }
 
 async function responseGenerator(data) {

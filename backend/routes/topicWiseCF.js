@@ -3,7 +3,7 @@ const router = express.Router();
 const axios = require("axios");
 const ai = require("./topicWiseAI");
 const { VERDICTS, TOPICS } = require("../config/analysis");
-const { buildAnalysisEvidence } = require("../services/analysisEngine");
+const { buildAnalysisEvidence, buildAnalyticsSummary } = require("../services/analysisEngine");
 const { fetchUserRating, getProblemsetMetadata } = require("../services/codeforcesData");
 const mongoose  = require("mongoose");
 
@@ -232,6 +232,7 @@ router.get('/:user/:tutor',async (req,res)=>{
     }
 
     const recommendedProblems = evidence?.tutorComparison?.recommendedProblems || [];
+    const analytics = evidence ? buildAnalyticsSummary(evidence) : null;
 
     let questionArray = [];
     for(let i = 0;i<topicArray.length;i++) questionArray.push([]);
@@ -312,6 +313,7 @@ router.get('/:user/:tutor',async (req,res)=>{
         total,
         questionArray,
         recommendedProblems,
+        analytics,
     });
         })
 

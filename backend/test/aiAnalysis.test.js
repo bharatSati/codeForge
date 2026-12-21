@@ -101,6 +101,23 @@ test("topic normalisation fills the full topic list", () => {
     assert.match(items.find((item) => item.topic === "implementation").analysis, /No rated attempts/);
 });
 
+test("normalisers preserve paragraph breaks while cleaning excess whitespace", () => {
+    const [ratedOverall] = ratedAI.normaliseRatingAnalysis({
+        overall: "  alice, you are solid at easy problems.  \r\n\r\n\r\n  Your main blocker is late-stage debugging.  ",
+        items: [{ rating: 1200, analysis: "  Late-stage failures dominate.  Focus on edge cases.  " }],
+    });
+    assert.equal(
+        ratedOverall,
+        "alice, you are solid at easy problems.\n\nYour main blocker is late-stage debugging."
+    );
+
+    const [topicOverall] = topicAI.normaliseTopicAnalysis({
+        overall: "  alice, math is a clear strength.   \n\n\n  DP needs work.  ",
+        items: [{ topic: "dp", analysis: "  Failures arrive late.  Slow down on edge cases.  " }],
+    });
+    assert.equal(topicOverall, "alice, math is a clear strength.\n\nDP needs work.");
+});
+
 test("Groq failure falls back to Gemini", async (t) => {
     const originalFetch = global.fetch;
     t.after(() => {
