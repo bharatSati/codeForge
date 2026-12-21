@@ -13,14 +13,22 @@ const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models
 
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
-const DEFAULT_TIMEOUT_MS = 60000;
+const DEFAULT_TIMEOUT_MS = 180000;
 const DEFAULT_PROVIDER_ORDER = ["groq", "gemini"];
+// Groq's on-demand TPM check counts the prompt plus this completion budget.
+// The full evidence prompt is ~3.5k tokens, so 4096 keeps the request under
+// the 8000-token limit while still fitting a 28-band report.
+const DEFAULT_GROQ_MAX_COMPLETION_TOKENS = 4096;
+const DEFAULT_GEMINI_MAX_OUTPUT_TOKENS = 16384;
+const GROQ_REASONING_EFFORTS = new Set(["low", "medium", "high"]);
 
 const SYSTEM_INSTRUCTION = `You are CodeForge, a blunt competitive-programming coach.
-Analyse ONLY the aggregated Codeforces statistics supplied by the user.
+Analyse ONLY the computed Codeforces evidence pack supplied by the user.
 Never invent problems, topics, counts, handles, or techniques that are not supported by the data.
+Treat the computed estimates, confidence values, and standard errors as evidence, not as opinions.
 Infer root causes from verdict distributions and passed-test counts.
 Write direct, technical, second-person feedback. Do not praise, hedge, or add filler.
+Follow every requested word range. A per-item answer below the stated minimum is a failed answer.
 Return ONLY one JSON object that matches the requested shape.
 Do not wrap the JSON in markdown, backticks, comments, or any prose outside the object.`;
 
@@ -63,6 +71,28 @@ function getTimeoutMs() {
     return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_TIMEOUT_MS;
 }
 
+function getGroqReasoningEffort() {
+    const configured = readEnv("GROQ_REASONING_EFFORT").toLowerCase();
+    // "high" is too expensive for a full 28-band report on the on-demand
+    // 8k-TPM tier: reasoning plus output can exhaust the completion budget
+    // before any JSON is emitted. Medium produced valid, complete reports.
+    return GROQ_REASONING_EFFORTS.has(configured) ? configured : "medium";
+}
+
+function getGroqMaxCompletionTokens() {
+    const configured = Number(readEnv("GROQ_MAX_COMPLETION_TOKENS"));
+    return Number.isFinite(configured) && configured > 0
+        ? configured
+        : DEFAULT_GROQ_MAX_COMPLETION_TOKENS;
+}
+
+function getGeminiMaxOutputTokens() {
+    const configured = Number(readEnv("GEMINI_MAX_OUTPUT_TOKENS"));
+    return Number.isFinite(configured) && configured > 0
+        ? configured
+        : DEFAULT_GEMINI_MAX_OUTPUT_TOKENS;
+}
+
 function getProviderOrder() {
     const configured = readEnv("AI_PROVIDER_ORDER");
     if (!configured) return [...DEFAULT_PROVIDER_ORDER];
@@ -84,32 +114,62 @@ function isProviderConfigured(provider) {
     return false;
 }
 
+const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
+const RETRY_DELAY_MS = 1000;
+const MAX_ATTEMPTS = 2;
+
+function delay(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function postJson(url, options, providerName) {
-    const timeoutMs = getTimeoutMs();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-        const response = await fetch(url, { ...options, signal: controller.signal });
-        const body = await response.text();
-
-        if (!response.ok) {
-            const detail = body.replace(/\s+/g, " ").slice(0, 400);
-            throw new Error(`${providerName} HTTP ${response.status}: ${detail}`);
-        }
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+        const timeoutMs = getTimeoutMs();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
 
         try {
-            return JSON.parse(body);
-        } catch {
-            throw new Error(`${providerName} returned a non-JSON HTTP body`);
+            const response = await fetch(url, { ...options, signal: controller.signal });
+            const body = await response.text();
+
+            if (!response.ok) {
+                const detail = body.replace(/\s+/g, " ").slice(0, 400);
+                const error = new Error(`${providerName} HTTP ${response.status}: ${detail}`);
+                error.status = response.status;
+
+                // Provider spikes (Gemini 503, rate limiting, gateway errors) are
+                // usually short. One retry avoids a needless provider failover
+                // or a failed request. Non-transient errors still fail fast.
+                if (attempt < MAX_ATTEMPTS && TRANSIENT_STATUSES.has(response.status)) {
+                    await delay(RETRY_DELAY_MS);
+                    continue;
+                }
+                throw error;
+            }
+
+            try {
+                return JSON.parse(body);
+            } catch {
+                if (attempt < MAX_ATTEMPTS) {
+                    await delay(RETRY_DELAY_MS);
+                    continue;
+                }
+                throw new Error(`${providerName} returned a non-JSON HTTP body`);
+            }
+        } catch (error) {
+            if (error.name === "AbortError") {
+                throw new Error(`${providerName} request timed out after ${timeoutMs}ms`);
+            }
+            // Retry one network-level failure (fetch TypeError), but never a
+            // timeout or an HTTP response that was already handled above.
+            if (attempt < MAX_ATTEMPTS && !error.status && error.name !== "Error") {
+                await delay(RETRY_DELAY_MS);
+                continue;
+            }
+            throw error;
+        } finally {
+            clearTimeout(timer);
         }
-    } catch (error) {
-        if (error.name === "AbortError") {
-            throw new Error(`${providerName} request timed out after ${timeoutMs}ms`);
-        }
-        throw error;
-    } finally {
-        clearTimeout(timer);
     }
 }
 
@@ -120,27 +180,60 @@ async function callGroq(prompt) {
     const model = getGroqModel();
     const payload = {
         model,
+        // GPT-OSS models follow instructions best when the entire brief is in
+        // the user message rather than a separate system message.
         messages: [
-            { role: "system", content: SYSTEM_INSTRUCTION },
-            { role: "user", content: prompt },
+            { role: "user", content: `${SYSTEM_INSTRUCTION}\n\n${prompt}` },
         ],
-        temperature: 0.3,
-        max_tokens: 6000,
+        temperature: 0.5,
+        max_completion_tokens: getGroqMaxCompletionTokens(),
+        reasoning_effort: getGroqReasoningEffort(),
+        include_reasoning: false,
         response_format: { type: "json_object" },
     };
 
-    const data = await postJson(
-        GROQ_ENDPOINT,
-        {
-            method: "POST",
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-                "Content-Type": "application/json",
+    let data;
+    try {
+        data = await postJson(
+            GROQ_ENDPOINT,
+            {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${apiKey}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(payload),
             },
-            body: JSON.stringify(payload),
-        },
-        "Groq"
-    );
+            "Groq"
+        );
+    } catch (error) {
+        const message = error.message || "";
+        const rejectsResponseFormat = /response_format/i.test(message);
+        const invalidJson = /json_validate_failed|failed_generation/i.test(message);
+
+        // Some account/model combinations reject response_format, and a large
+        // structured generation can fail JSON validation when reasoning uses
+        // too much of the completion budget. The prompt already demands JSON,
+        // so retry once without response_format and with cheaper reasoning
+        // before failing over to the secondary provider.
+        if (!rejectsResponseFormat && !invalidJson) throw error;
+
+        const { response_format: _ignored, ...fallbackPayload } = payload;
+        if (invalidJson) fallbackPayload.reasoning_effort = "low";
+
+        data = await postJson(
+            GROQ_ENDPOINT,
+            {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${apiKey}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(fallbackPayload),
+            },
+            "Groq"
+        );
+    }
 
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== "string" || !content.trim()) {
@@ -167,7 +260,7 @@ async function callGemini(prompt) {
         ],
         generationConfig: {
             temperature: 0.35,
-            maxOutputTokens: 8192,
+            maxOutputTokens: getGeminiMaxOutputTokens(),
             responseMimeType: "application/json",
         },
     };

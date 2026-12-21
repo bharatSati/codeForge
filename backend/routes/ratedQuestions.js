@@ -3,7 +3,29 @@ const router = express.Router();
 const axios = require("axios");
 const ai = require("./ratedQuestionsAI");
 const { VERDICTS } = require("../config/analysis");
+const { buildAnalysisEvidence } = require("../services/analysisEngine");
+const { fetchUserRating, getProblemsetMetadata } = require("../services/codeforcesData");
 const mongoose  = require("mongoose");
+
+function problemKey(problem) {
+    return `${problem.contestId}-${problem.index}`;
+}
+
+/**
+ * Put tutor problems that the recommendation engine considers the best next
+ * practice, first in each bucket. Non-recommended problems keep their original
+ * order after the ranked ones.
+ */
+function sortProblemsByRecommendation(list, recommended = []) {
+    const rank = new Map(
+        recommended.map((problem, index) => [problemKey(problem), index])
+    );
+    return list.sort((a, b) => {
+        const aRank = rank.has(problemKey(a)) ? rank.get(problemKey(a)) : Infinity;
+        const bRank = rank.has(problemKey(b)) ? rank.get(problemKey(b)) : Infinity;
+        return aRank - bRank;
+    });
+}
 
 
 router.get('/:user/:tutor',async (req,res)=>{
@@ -17,15 +39,24 @@ router.get('/:user/:tutor',async (req,res)=>{
         if(error.response) return res.status(400).json({type:2 , message:error.response.data.comment});
         return res.status(400).json({type:3 , message:"Server Error"});
     }
+    const userInfo = response.data.result[0] || {};
     let userProfileData = {
-        user,
-        rating: response.data.result[0].rating,
-        maxRating: response.data.result[0].maxRating,
+        user: userInfo.handle || user,
+        rating: userInfo.rating,
+        maxRating: userInfo.maxRating,
+        rank: userInfo.rank,
+        maxRank: userInfo.maxRank,
+        country: userInfo.country,
+        organization: userInfo.organization,
     }
-    let userRawData,tutorRawData;
+    let userRawData,tutorRawData,userRatingHistory,problemsetMetadata;
     try{
-        userRawData = await axios.get(`https://codeforces.com/api/user.status?handle=${user}&from=1&count=1000000000`);
-        tutorRawData = await axios.get(`https://codeforces.com/api/user.status?handle=${tutor}&from=1&count=1000000000`);
+        [userRawData, tutorRawData, userRatingHistory, problemsetMetadata] = await Promise.all([
+            axios.get(`https://codeforces.com/api/user.status?handle=${user}&from=1&count=1000000000`),
+            axios.get(`https://codeforces.com/api/user.status?handle=${tutor}&from=1&count=1000000000`),
+            fetchUserRating(user),
+            getProblemsetMetadata(),
+        ]);
     }
     catch(error) { return res.status(400).json({message: error.message}); }
 
@@ -166,6 +197,23 @@ router.get('/:user/:tutor',async (req,res)=>{
     }
     
 
+    let evidence = null;
+    try {
+        evidence = buildAnalysisEvidence({
+            userProfile: userProfileData,
+            userSubmissions: userData,
+            tutorSubmissions: tutorData,
+            userRatingHistory,
+            problemsetMetadata,
+        });
+    } catch (error) {
+        // The submission engine is an enhancement; if it fails unexpectedly the
+        // route can still request AI analysis from the legacy aggregate.
+        console.error("Evidence engine failed:", error.message);
+    }
+
+    const recommendedProblems = evidence?.tutorComparison?.recommendedProblems || [];
+
     let ratedArray = [];
     for(let i = 0;i<=40;i++) ratedArray.push([]);
     for(let i = 0;i<tutorHash.length;i++){
@@ -182,11 +230,16 @@ router.get('/:user/:tutor',async (req,res)=>{
         }
     }
 
+    for (const bucket of ratedArray) {
+        sortProblemsByRecommendation(bucket, recommendedProblems);
+    }
+
     let dataForAi = {
         userProfileData,
         verdict,
         verdictArray,
-        verdictRatingWise
+        verdictRatingWise,
+        evidence,
     }
     
     let aiResult;
@@ -220,7 +273,17 @@ router.get('/:user/:tutor',async (req,res)=>{
 
 
 
-    res.status(200).json({type:1,user,parsed, aiProvider, avatar:response.data.result[0].titlePhoto,userCompleted,total,ratedArray});
+    res.status(200).json({
+        type: 1,
+        user,
+        parsed,
+        aiProvider,
+        avatar: response.data.result[0].titlePhoto,
+        userCompleted,
+        total,
+        ratedArray,
+        recommendedProblems,
+    });
         })
 
 

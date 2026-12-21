@@ -41,11 +41,11 @@ You give CodeForge two Codeforces handles:
 
 CodeForge then:
 
-1. Downloads both users' public Codeforces submission histories.
-2. Studies **your non-accepted submissions** to identify where and how you fail.
-3. Builds a practice list from problems in **your tutor's history that you have not solved**.
-4. Groups that list either by **problem rating** (EPSILON) or by **topic/tag** (DELTA).
-5. Sends aggregated statistics to an **AI provider chain** (**Groq** first, **Gemini** as fallback), which writes an overall assessment and a per-rating or per-topic analysis.
+1. Downloads both users' public Codeforces submission histories, the analysed player's contest-rating history, and global problem metadata.
+2. Builds a **computed player model**: solve outcomes, first-try solves, attempt counts, near misses, contest-vs-practice performance, failure modes, momentum, and a 1PL skill estimate.
+3. Builds a practice list from problems in **your tutor's history that you have not solved**, ranked by predicted solve probability, topic gap, and tutor effort.
+4. Groups that list either by **problem rating** (EPSILON) or by **topic/tag** (DELTA), with the best recommendations first.
+5. Sends the computed evidence pack to an **AI provider chain** (**Groq** first, **Gemini** as fallback), which writes an overall assessment and a per-rating or per-topic analysis.
 6. Shows the result as a wide, theme-aware dashboard with a rating/topic selector, progress indicator, written advice, a clustered problem grid, and a top-users side rail.
 
 ### The problem it solves
@@ -262,9 +262,13 @@ sequenceDiagram
     BE->>CF: user.status?handle=user (full history)
     BE->>CF: user.status?handle=tutor (full history)
     CF-->>BE: Submission histories
-    BE->>BE: Build verdict, rating, and topic statistics
-    BE->>BE: Compute tutor-solved problems not solved by user
-    BE->>AI: Prompt with aggregated statistics
+    BE->>CF: user.rating?handle=user (cached)
+    BE->>CF: problemset.problems (cached)
+    CF-->>BE: Rating history + global problem metadata
+    BE->>BE: Build problem states + 1PL skill model
+    BE->>BE: Build topic/rating profiles + failure modes
+    BE->>BE: Rank tutor problems not solved by user
+    BE->>AI: Prompt with computed evidence pack
     AI-->>BE: Two-part JSON analysis
     Note over AI: Groq is tried first;<br/>Gemini is the fallback.<br/>No fabricated analysis.
     BE->>DB: Increment epsilon_count / delta_count
@@ -278,12 +282,12 @@ sequenceDiagram
 1. **Choose a mode.** EPSILON for rating-wise analysis, DELTA for topic-wise analysis.
 2. **Enter both handles.** The user handle is the person being analysed. The friend handle is the benchmark.
 3. **Fetch profiles.** The backend asks Codeforces for both profiles in one request.
-4. **Fetch submissions.** The backend requests both users' full public submission histories.
-5. **Filter submissions.** Only **rated** problems are considered. Unrated problems are skipped.
-6. **Analyse the user's failures.** Every non-`OK` submission is counted by verdict, passed test count, rating, and topic.
-7. **Analyse the tutor's history.** The backend builds a set of problems the tutor has attempted or solved, excluding problems the user has already solved.
-8. **Compute the practice sheet.** Problems are grouped by rating (EPSILON) or tag (DELTA), with the tutor's acceptance rate and submission link.
-9. **Generate the narrative.** Aggregated statistics are sent to Groq first. If Groq is not configured, errors, or returns invalid JSON, the same prompt is sent to Gemini. If every configured provider fails, the request returns an AI-unavailable error instead of fabricated analysis.
+4. **Fetch submissions and metadata.** The backend requests both users' full public submission histories, the analysed user's contest-rating history, and the global problemset.
+5. **Filter submissions.** Only **rated programming** problems are considered. Unrated problems are skipped.
+6. **Build the player model.** Every encountered problem becomes a solve/fail outcome. The engine fits a 1PL logistic model, builds rating/topic profiles, separates early-idea failures from late-stage and contest-pressure failures, and measures momentum.
+7. **Analyse the tutor's history.** The backend builds a set of problems the tutor has attempted or solved, excluding problems the user has already solved, and ranks the best next problems.
+8. **Compute the practice sheet.** Problems are grouped by rating (EPSILON) or tag (DELTA), with the tutor's acceptance rate and submission link. The highest-ranked recommendations appear first.
+9. **Generate the narrative.** The computed evidence pack is sent to Groq first. If Groq is not configured, errors, or returns invalid JSON, the same prompt is sent to Gemini. If every configured provider fails, the request returns an AI-unavailable error instead of fabricated analysis.
 10. **Increment a usage counter.** MongoDB collections `epsilon_count` and `delta_count` track how many analyses have been generated.
 11. **Return JSON.** The frontend stores it in context and renders the dashboard.
 12. **Interact.** The user switches rating/topic buttons; the advice and problem grid update instantly from the already-loaded data.
@@ -319,20 +323,24 @@ The exact numbers and advice depend on both users' live Codeforces histories and
 
 ### 5.1 Data fetched from Codeforces
 
-Two public Codeforces endpoints are used:
+Four public Codeforces endpoints are used:
 
 ```text
 GET https://codeforces.com/api/user.info?handles={user};{tutor}
 GET https://codeforces.com/api/user.status?handle={handle}&from=1&count=1000000000
+GET https://codeforces.com/api/user.rating?handle={user}
+GET https://codeforces.com/api/problemset.problems
 ```
 
 The first returns profile data, including current rating, maximum rating, rank, and avatar.
 
 The second returns the user's submissions. CodeForge requests an extremely large count to get the full history in one call.
 
+The third returns the analysed player's contest rating history. The fourth returns global problem metadata and solve counts, used to score practice recommendations. Both are cached in memory.
+
 ### 5.2 Which submissions are analysed
 
-For **diagnostics**, CodeForge analyses the user's **non-accepted** submissions only:
+The **verdict counters** described in sections 5.3–5.5 still analyse only the user's **non-accepted** submissions:
 
 ```text
 MEMORY_LIMIT_EXCEEDED
@@ -342,9 +350,11 @@ COMPILATION_ERROR
 RUNTIME_ERROR
 ```
 
-Accepted (`OK`) submissions are not used to measure weakness. They are used to know which problems the user has already completed.
+Accepted (`OK`) submissions are not used to measure weakness in those counters. They are used to know which problems the user has already completed.
 
-Only problems with a `rating` field are included. Unrated problems are ignored.
+The **computed evidence engine** in section 5.8 uses both accepted and failed submissions. Every encountered problem becomes a binary solve outcome for the skill model, while verdicts, test sets, and attempt sequences explain why a failure happened.
+
+Only problems with a `rating` field are included. Unrated problems are ignored by both paths.
 
 ### 5.3 Verdict statistics
 
@@ -437,7 +447,30 @@ userCompleted / total
 
 This is intended as a coverage indicator: **how much of the tutor's solved set the user already knows.**
 
-### 5.8 AI-generated analysis
+### 5.8 Computed evidence engine
+
+Before any AI call, `backend/services/analysisEngine.js` turns the raw histories into a player model. The code computes the facts; the language model only interprets them.
+
+Inputs:
+
+- `user.status` for both handles — every submission, including verdicts, test set, passed tests, time, memory, language, timestamp, and contest-vs-practice participant type.
+- `user.rating` for the analysed player — contest rating history, rank, deltas, volatility, and recent contests. Cached for 10 minutes.
+- `problemset.problems` — global solved counts and canonical problem metadata. Cached for 6 hours.
+
+The engine builds:
+
+- **Problem states** — one row per encountered problem: solved, first-try AC, attempts to AC, near misses, system-test failures, contest/practice outcomes, best accepted time, and language.
+- **1PL skill model** — `P(solve problem of rating R) = lapse + (1 - 2*lapse) * sigmoid((ability - R) / scale)`, with a 2% lapse term. This yields an overall ability estimate, a first-try ability, separate contest and practice abilities, standard errors, confidence, a solve-probability curve, and comfort/stretch/danger rating zones derived analytically from the fitted curve. The lapse term stops one anomalous failure on an easy problem, or one lucky solve on a hard one, from dominating a large sample and inventing a weakness.
+- **Rating profile** — 28 bands from 800 to 3500, with attempted/solved/unsolved counts, first-try rate, near-miss rate, average attempts to AC, contest/practice splits, and the model's predicted solve probability.
+- **Topic profile** — 20 topics with the same counts plus a per-topic ability fit and a `weaknessScore` (overall ability minus topic ability).
+- **Failure modes** — verdict mix, pretest vs system-test failures, and passed-test distribution.
+- **Momentum** — recency, activity, solve velocity, gaps, and recent-form delta.
+- **Rating history** — current/peak rating, recent deltas, volatility, trend, and recent contests.
+- **Tutor comparison** — coverage, new problems, previously failed problems, never-attempted problems, rating/topic gaps, and a ranked list of recommended next problems with a predicted solve probability and a reason.
+
+The recommended problems are also returned in the API response as `recommendedProblems`, and the per-rating and per-topic problem buckets are ordered so the highest-ranked recommendations appear first. The frontend does not need to change to benefit from this ordering.
+
+### 5.9 AI-generated analysis
 
 The backend uses a small provider chain implemented in `backend/services/aiAnalysis.js`:
 
@@ -448,13 +481,17 @@ Priority 2: Gemini (gemini-3.8-flash by default)
 
 The order is configurable with `AI_PROVIDER_ORDER`, and each model can be overridden with `GROQ_MODEL` and `GEMINI_MODEL`. If your provider account does not expose a configured model ID, set the matching model variable to one that is available on your account.
 
-The AI receives **aggregated statistics**, not raw source code and not the full submission list. The prompt contains:
+The AI receives the **computed evidence pack**, not raw source code and not the full submission list. The prompt includes:
 
-- The user's profile and ratings.
-- The fixed verdict list and overall verdict statistics.
-- A compact rating-wise or topic-wise summary, including submissions, average passed tests, and the dominant verdict.
-- Explicit instructions to infer root causes, avoid repeating raw data, and label ratings or topics with no submissions as having insufficient data.
-- Strict output-format instructions.
+- Player identity, current rating, peak rating, and rank.
+- The 1PL ability estimates, confidence, standard errors, and comfort/stretch/danger zones.
+- The full rating profile or topic profile with real solve/failure counts.
+- Failure modes, momentum, rating-history statistics, and the tutor gap.
+- A short list of recommended problems with predicted solve probability.
+- Explicit instructions to separate early-idea failures from late-stage and contest-pressure failures, to respect confidence, and to label bands or topics with no attempts as insufficient data.
+- Strict output-format and word-count instructions.
+
+The pack is flattened for Groq's on-demand 8,000-token-per-minute limit: scalar evidence is compact JSON, and the rating/topic profiles are sent as CSV tables with short headers rather than pretty-printed nested objects. A full prompt is roughly 2.6k–3.4k tokens, leaving room for a complete 28-band or 20-topic answer.
 
 The prompt asks for **one JSON object**:
 
@@ -474,9 +511,9 @@ For DELTA, each item uses a `topic` key instead of `rating`. The service strips 
 [1] Per-rating or per-topic analysis (array of objects)
 ```
 
-Both providers are called with JSON output mode enabled (`response_format` for Groq, `responseMimeType` for Gemini) to reduce malformed responses. The route responses also include an `aiProvider` field (`"groq"` or `"gemini"`) so the active provider is visible while debugging.
+Both providers are called with JSON output mode enabled (`response_format` for Groq, `responseMimeType` for Gemini) to reduce malformed responses. Groq requests use the GPT-OSS reasoning controls (`reasoning_effort: medium` by default, reasoning hidden from the response) and a 4,096-token completion budget. Medium is deliberate: on the on-demand 8k-token-per-minute tier, `high` reasoning can exhaust the completion budget on a full 28-band report before valid JSON is emitted. The completion budget is also part of Groq's TPM check, so keeping it at 4,096 leaves room for the ~3.5k-token evidence prompt. If Groq still rejects the JSON, the provider layer retries once with `low` reasoning and without `response_format` before falling back to Gemini. Transient HTTP errors (`429`, `500`, `502`, `503`, `504`) and network failures also get one automatic retry after one second; timeouts and client errors do not retry. The route responses also include an `aiProvider` field (`"groq"` or `"gemini"`) so the active provider is visible while debugging.
 
-### 5.9 Provider failover and data-absence notes
+### 5.10 Provider failover and data-absence notes
 
 There is **no rule-based or hard-coded analysis fallback**. For each request:
 
@@ -484,16 +521,24 @@ There is **no rule-based or hard-coded analysis fallback**. For each request:
 2. If Groq is missing, fails, times out, or returns invalid/unusable JSON, Gemini is tried with the same prompt.
 3. If every configured provider fails, the API returns `type: 4` with HTTP `502`, or HTTP `503` when no provider key is configured. The frontend shows the error message from the response.
 
-The AI is required to cover every analysed rating (`800`–`3500`, 28 entries) or every topic (20 entries). After parsing, the backend maps the model's items back onto that fixed order. If the model omits a rating or topic, the backend inserts a neutral data-absence note:
+The AI is required to cover every analysed rating (`800`–`3500`, 28 entries) or every topic (20 entries). After parsing, the backend maps the model's items back onto that fixed order.
+
+Two different notes cover missing text:
+
+- If the evidence really has zero attempts for that band or topic, the item gets a neutral absence note:
 
 ```text
-No non-accepted submissions were recorded at this rating/topic.
+No rated attempts were recorded at this rating/topic.
 There is not enough data to analyse your performance here.
 ```
 
-These notes are placeholders for missing evidence, not generated conclusions. All actual analysis text comes from the configured AI provider.
+- If the model omits a band or topic that **does** have attempts, the item gets a clearly labelled factual note built from the computed row (attempts, solves, failures, first-try rate, near-miss rate, ability, dominant verdict). It never claims the data is absent.
 
-### 5.10 Usage counters
+The normaliser also checks answer length. If more than half of the evidence-backed items are under 45 words, the response is treated as too brief and the next provider is tried. This keeps Groq from silently returning a low-detail report.
+
+These notes are factual placeholders, not generated conclusions. All actual analytical prose comes from the configured AI provider.
+
+### 5.11 Usage counters
 
 After a successful analysis, the backend increments a counter in MongoDB:
 
@@ -504,13 +549,13 @@ The operation is an upserted `$inc`, so the collection is created automatically 
 
 No per-user analysis is saved. The counters are the only writes to MongoDB in the current codebase.
 
-### 5.11 Edge cases and how they behave
+### 5.12 Edge cases and how they behave
 
 | Situation | Behaviour |
 |---|---|
 | A handle does not exist | Codeforces returns an error, and the API responds with a `type: 2` or `type: 3` error payload |
 | A handle is unrated | Profile fields such as rating may be missing; the app is designed primarily for rated users |
-| The user has no non-accepted submissions | All verdict counts stay at zero; the AI receives empty stats and must label the data as insufficient |
+| The user has few or no rated attempts | The skill model returns `available: false`; the AI must say the sample is too small instead of inventing a profile |
 | The user has no accepted problems | The tutor's full history becomes the candidate practice set |
 | The user has already solved everything the tutor solved | The practice sheet is empty, and the progress panel shows full coverage |
 | The tutor attempted a problem but never solved it | The problem may still appear, with a low or `0%` acceptance ratio and no usable solution link |
@@ -590,6 +635,25 @@ Generates the **EPSILON** (rating-wise) report.
         "acceptanceRate": "87.5%"
       }
     ]
+  ],
+  "recommendedProblems": [
+    {
+      "contestId": 1234,
+      "index": "B",
+      "name": "Problem Name",
+      "rating": 1400,
+      "tags": ["dp", "greedy"],
+      "topic": "dp",
+      "predictedSolveProbability": 0.57,
+      "recommendationScore": 0.81,
+      "tutorAttempts": 2,
+      "tutorSolved": true,
+      "globalSolvedCount": 5321,
+      "userAttempted": false,
+      "userSolved": false,
+      "userNearMiss": false,
+      "reason": "in your target difficulty band; targets your dp gap"
+    }
   ]
 }
 ```
@@ -599,7 +663,8 @@ Generates the **EPSILON** (rating-wise) report.
 - `parsed[0]` is the overall assessment.
 - `parsed[1][0]` is the analysis for 800, `parsed[1][1]` for 900, and so on through 3500.
 - `aiProvider` is `"groq"` or `"gemini"` and identifies which provider produced the analysis.
-- `ratedArray[r]` contains problems with rating `r * 100`.
+- `ratedArray[r]` contains problems with rating `r * 100`. Each bucket is sorted so the highest-ranked `recommendedProblems` appear first.
+- `recommendedProblems` is the ranked list produced by the evidence engine. It contains the predicted solve probability, tutor effort, global solve count, and a short reason for each recommendation.
 - `solution` is a Codeforces submission ID, or the string `"NA"` if no accepted submission was found.
 - `acceptanceRate` is a string including the `%` sign.
 
@@ -641,6 +706,19 @@ Generates the **DELTA** (topic-wise) report.
         "acceptanceRate": "66.67%"
       }
     ]
+  ],
+  "recommendedProblems": [
+    {
+      "contestId": 1234,
+      "index": "B",
+      "name": "Problem Name",
+      "rating": 1200,
+      "tags": ["implementation"],
+      "topic": "implementation",
+      "predictedSolveProbability": 0.62,
+      "recommendationScore": 0.79,
+      "reason": "in your target difficulty band"
+    }
   ]
 }
 ```
@@ -648,8 +726,9 @@ Generates the **DELTA** (topic-wise) report.
 **Notes:**
 
 - `parsed[1]` is index-aligned with the 20-topic list.
-- `questionArray[i]` contains problems for topic `i`.
+- `questionArray[i]` contains problems for topic `i`. Each bucket is sorted so the highest-ranked `recommendedProblems` appear first.
 - A problem can appear in multiple topic arrays if it has multiple tags.
+- `recommendedProblems` has the same shape as in the EPSILON response.
 
 ### Error responses
 
@@ -852,7 +931,7 @@ The app uses `React.lazy` for page-level code splitting, wrapped in a `Suspense`
 
 | Service | Usage |
 |---|---|
-| Codeforces public API | Profile and submission data |
+| Codeforces public API | Profile, submission, contest-rating, and problemset metadata |
 | Groq (`openai/gpt-oss-120b` by default) | Primary natural-language analysis |
 | Google Gemini (`gemini-3.8-flash` by default) | Fallback natural-language analysis |
 | MongoDB | Usage counters only |
@@ -873,9 +952,12 @@ codeforge/
 │   ├── config/
 │   │   └── analysis.js             # Shared verdict list, topic list, rating bounds
 │   ├── services/
-│   │   └── aiAnalysis.js           # Groq → Gemini failover, JSON extraction, errors
+│   │   ├── aiAnalysis.js           # Groq → Gemini failover, JSON extraction, errors
+│   │   ├── analysisEngine.js       # 1PL skill model, topic/rating profiles, recommendations
+│   │   └── codeforcesData.js       # user.rating + problemset.problems caches
 │   ├── test/
-│   │   └── aiAnalysis.test.js      # Aggregation, normalisation, provider failover
+│   │   ├── aiAnalysis.test.js      # Aggregation, normalisation, provider failover
+│   │   └── analysisEngine.test.js  # Outcomes, logistic fit, evidence contract, prompts
 │   └── routes/
 │       ├── ratedQuestions.js       # EPSILON route + rating statistics engine
 │       ├── ratedQuestionsAI.js     # Rating prompt + response normalisation
@@ -1063,7 +1145,15 @@ The production output is written to `frontend/dist`.
 | `AI_PROVIDER_ORDER` | Backend | Optional | Comma-separated provider order; defaults to `groq,gemini` |
 | `GROQ_MODEL` | Backend | Optional | Groq model ID; defaults to `openai/gpt-oss-120b` |
 | `GEMINI_MODEL` | Backend | Optional | Gemini model ID; defaults to `gemini-3.8-flash` |
-| `AI_TIMEOUT_MS` | Backend | Optional | Per-provider request timeout; defaults to `60000` |
+| `AI_TIMEOUT_MS` | Backend | Optional | Per-provider request timeout; defaults to `180000` (3 minutes) because Gemini thinking can take over a minute |
+| `GROQ_REASONING_EFFORT` | Backend | Optional | GPT-OSS reasoning effort: `low`, `medium`, or `high`; defaults to `medium` |
+| `GROQ_MAX_COMPLETION_TOKENS` | Backend | Optional | Groq completion budget; defaults to `4096`, sized so prompt + budget fits the on-demand 8k TPM limit |
+| `GEMINI_MAX_OUTPUT_TOKENS` | Backend | Optional | Gemini output budget; defaults to `16384` |
+| `SKILL_RECENCY_HALF_LIFE_DAYS` | Backend | Optional | Half-life for recency-weighted skill fitting; defaults to `180` |
+| `SKILL_MAX_STATES_PER_FIT` | Backend | Optional | Cap on states used per logistic fit; defaults to `4000` |
+| `SKILL_SOLVE_LAPSE` | Backend | Optional | Lapse/guess floor for the 1PL solve curve, between `0` and `0.1`; defaults to `0.02` |
+| `PROBLEMSET_CACHE_TTL_MS` | Backend | Optional | `problemset.problems` cache TTL; defaults to 6 hours |
+| `RATING_CACHE_TTL_MS` | Backend | Optional | `user.rating` cache TTL; defaults to 10 minutes |
 | `PORT` | Backend | Recommended | HTTP port; defaults to `5000` locally |
 | `FRONTEND_ORIGIN` | Backend | Optional | Single frontend origin allowed by CORS; defaults to `http://localhost:5173` |
 | `VITE_API_URL` | Frontend | Optional | Backend API base URL; set in `frontend/.env` locally and in the Vercel project in production |
@@ -1076,12 +1166,15 @@ Each analysis request performs:
 
 - 1 Codeforces `user.info` request (both handles).
 - 2 Codeforces `user.status` requests (one per handle).
+- 1 Codeforces `user.rating` request for the analysed user (cached 10 minutes).
+- 1 Codeforces `problemset.problems` request behind a 6-hour cache.
 - 1 Groq generation request; if Groq fails, 1 Gemini generation request as fallback.
 - 1 MongoDB counter update.
+- One in-memory evidence build per request: problem states, a logistic skill fit, topic/rating profiles, and recommendation ranking.
 
-There is **no caching**. Result: repeated requests re-download both full submission histories and re-run the AI generation.
+Submission histories and the generated analysis are **not cached**. Repeated requests re-download both full histories and re-run the AI generation. The metadata caches keep `problemset.problems` (a large payload) and `user.rating` from being fetched on every request.
 
-The Codeforces submission request asks for `count=1000000000`, so the response can be large for very active users.
+The Codeforces submission request asks for `count=1000000000`, so the response can be large for very active users. The evidence engine caps each logistic fit at `SKILL_MAX_STATES_PER_FIT` states (4000 by default).
 
 ### Rate limiting
 
@@ -1091,7 +1184,7 @@ The global limit is 5 requests per minute per IP. Since one analysis is one requ
 
 - Only public Codeforces data is read: handles, ratings, avatars, submissions, verdicts, and tags.
 - No Codeforces password, cookie, or private data is requested.
-- Aggregated statistics and the user/tutor handles are sent to Groq (primary) and, if the primary call fails, Google Gemini (fallback) for analysis.
+- The computed evidence pack and the user/tutor handles are sent to Groq (primary) and, if the primary call fails, Google Gemini (fallback) for analysis.
 - The application does not save per-user reports to MongoDB. It only increments aggregate usage counters.
 - Server logs may contain AI responses and error details.
 - The app has no authentication, so anyone who can reach the API can use it (subject to rate limiting).
@@ -1106,7 +1199,7 @@ The global limit is 5 requests per minute per IP. Since one analysis is one requ
 - **No saved reports.** Results live only in React context. Refreshing the page loses the analysis and redirects to the form.
 - **No accounts or history.** There is no login, saved sheets, or progress tracking over time.
 - **Rated problems only.** Unrated problems are ignored.
-- **Five verdicts only.** Other Codeforces verdicts (for example `SKIPPED`, `PARTIAL`, `HACKED`, or `IDLENESS_LIMIT_EXCEEDED`) are not counted in the analysis.
+- **Five verdicts in the legacy counters.** The fixed rating/topic counters use five verdicts. The evidence engine records the full verdict mix, but other Codeforces verdicts (for example `SKIPPED`, `PARTIAL`, `HACKED`, or `IDLENESS_LIMIT_EXCEEDED`) are not used as first-class skill signals.
 - **Fixed topic vocabulary.** Only the 20 hard-coded tags are recognised.
 - **Rating analysis is focused on 800–3500.** Problems outside that range may appear but are outside the written rating analysis.
 - **AI can be inaccurate.** The narrative is generated from statistics and may overstate or misread patterns.
@@ -1118,12 +1211,12 @@ The global limit is 5 requests per minute per IP. Since one analysis is one requ
 
 ### Engineering limitations
 
-- **Limited automated tests.** `backend/test/aiAnalysis.test.js` covers JSON extraction, aggregation, normalisation, and provider failover. There are no route-level, frontend, or end-to-end tests.
+- **Limited automated tests.** `backend/test/aiAnalysis.test.js` covers JSON extraction, aggregation, normalisation, and provider failover; `backend/test/analysisEngine.test.js` covers problem outcomes, the logistic fit, the evidence contract, and evidence-grounded prompts. There are no route-level, frontend, or end-to-end tests.
 - **No CI/CD workflow.** There is no GitHub Actions or equivalent configuration.
 - **Frontend lint is not clean.** `npm run lint` currently reports errors.
 - **No backend linting or formatting configuration.**
 - **No TypeScript or runtime schema validation.**
-- **No caching layer** for Codeforces responses or AI output.
+- **No full response cache.** `problemset.problems` and `user.rating` are cached in memory, but submission histories and AI output are not cached.
 - **Limited error handling.** Some network or AI parse failures can surface as generic server errors.
 - **No request validation** for Codeforces handle format.
 - **No pagination** for very long problem lists.
@@ -1165,11 +1258,20 @@ The user handle is analysed for weaknesses. The tutor handle supplies the practi
 
 ### Is my code analysed?
 
-No. CodeForge does not read source code. It reads public submission metadata: verdict, passed test count, problem rating, tags, and submission ID.
+No. CodeForge does not read source code. It reads public submission metadata: verdict, passed test count, problem rating, tags, submission ID, timestamp, test set, time, memory, language, and contest-vs-practice participant type.
 
 ### How is the "best" problem chosen?
 
-It is not ranked by quality. The sheet is grouped by rating or topic, based on the tutor's history. Within a group, the order follows the tutor's submission scan.
+The evidence engine ranks tutor-solved problems that you have not solved. The score combines:
+
+- Predicted solve probability, with the highest weight on the 40–70% target band.
+- The topic gap in your profile.
+- Whether you previously attempted the problem without solving it.
+- Whether you were close (system-test near miss).
+- How much the tutor struggled with it.
+- Global solve count and topic/rating diversity.
+
+The per-rating and per-topic sheets place the highest-ranked recommendations first. The full ranked list is also returned as `recommendedProblems`.
 
 ### Why is a problem showing `NA` for the solution?
 

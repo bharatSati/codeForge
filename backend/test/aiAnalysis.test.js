@@ -85,7 +85,7 @@ test("rating normalisation fills the full 800-3500 range", () => {
     assert.equal(overall, raw.overall);
     assert.equal(items.length, ANALYSED_RATINGS.length);
     assert.equal(items.find((item) => item.rating === 1200).analysis, raw.items[0].analysis);
-    assert.match(items.find((item) => item.rating === 800).analysis, /No non-accepted submissions/);
+    assert.match(items.find((item) => item.rating === 800).analysis, /No rated attempts/);
 });
 
 test("topic normalisation fills the full topic list", () => {
@@ -98,7 +98,7 @@ test("topic normalisation fills the full topic list", () => {
     assert.equal(overall, raw.overall);
     assert.equal(items.length, TOPICS.length);
     assert.equal(items.find((item) => item.topic === "dp").analysis, raw.items[0].analysis);
-    assert.match(items.find((item) => item.topic === "implementation").analysis, /No non-accepted submissions/);
+    assert.match(items.find((item) => item.topic === "implementation").analysis, /No rated attempts/);
 });
 
 test("Groq failure falls back to Gemini", async (t) => {
@@ -123,7 +123,7 @@ test("Groq failure falls back to Gemini", async (t) => {
     global.fetch = async (url, options) => {
         calls.push(url);
         if (url.includes("api.groq.com")) {
-            return { ok: false, status: 500, text: async () => "groq exploded" };
+            return { ok: false, status: 400, text: async () => "groq rejected the request" };
         }
         assert.match(url, /gemini-3\.8-flash/);
         const body = JSON.parse(options.body);
@@ -187,6 +187,157 @@ test("Groq success does not call Gemini", async (t) => {
 
     assert.equal(result.provider, "groq");
     assert.equal(calls.filter((url) => url.includes("generativelanguage")).length, 0);
+});
+
+test("Groq retries without response_format when the model rejects it", async (t) => {
+    const originalFetch = global.fetch;
+    t.after(() => {
+        global.fetch = originalFetch;
+        delete process.env.GROQ_API_KEY;
+        delete process.env.GEMINI_API_KEY;
+        delete process.env.AI_PROVIDER_ORDER;
+    });
+
+    process.env.GROQ_API_KEY = "test-groq-key";
+    process.env.AI_PROVIDER_ORDER = "groq";
+
+    const calls = [];
+    const modelJson = {
+        overall: "alice, your problem-solving data has been compiled.",
+        items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
+    };
+
+    global.fetch = async (url, options) => {
+        calls.push(url);
+        const body = JSON.parse(options.body);
+        if (calls.length === 1) {
+            assert.deepEqual(body.response_format, { type: "json_object" });
+            return {
+                ok: false,
+                status: 400,
+                text: async () => "response_format is not supported for this model",
+            };
+        }
+        assert.equal(body.response_format, undefined);
+        return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({
+                choices: [{ message: { content: JSON.stringify(modelJson) } }],
+            }),
+        };
+    };
+
+    const result = await generateAnalysis({
+        prompt: "Return JSON.",
+        normalise: ratedAI.normaliseRatingAnalysis,
+    });
+
+    assert.equal(result.provider, "groq");
+    assert.equal(calls.length, 2);
+});
+
+test("a transient provider 503 is retried once before failing over", async (t) => {
+    const originalFetch = global.fetch;
+    t.after(() => {
+        global.fetch = originalFetch;
+        delete process.env.GROQ_API_KEY;
+        delete process.env.GEMINI_API_KEY;
+        delete process.env.AI_PROVIDER_ORDER;
+    });
+
+    process.env.GROQ_API_KEY = "test-groq-key";
+    process.env.AI_PROVIDER_ORDER = "groq";
+
+    const calls = [];
+    const modelJson = {
+        overall: "alice, your problem-solving data has been compiled.",
+        items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
+    };
+
+    global.fetch = async (url, options) => {
+        calls.push(url);
+        if (calls.length === 1) {
+            return {
+                ok: false,
+                status: 503,
+                text: async () => "This model is currently experiencing high demand.",
+            };
+        }
+        return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({
+                choices: [{ message: { content: JSON.stringify(modelJson) } }],
+            }),
+        };
+    };
+
+    const result = await generateAnalysis({
+        prompt: "Return JSON.",
+        normalise: ratedAI.normaliseRatingAnalysis,
+    });
+
+    assert.equal(result.provider, "groq");
+    assert.equal(calls.length, 2);
+});
+
+test("Groq retries with cheaper reasoning when JSON validation fails", async (t) => {
+    const originalFetch = global.fetch;
+    t.after(() => {
+        global.fetch = originalFetch;
+        delete process.env.GROQ_API_KEY;
+        delete process.env.GEMINI_API_KEY;
+        delete process.env.AI_PROVIDER_ORDER;
+        delete process.env.GROQ_REASONING_EFFORT;
+    });
+
+    process.env.GROQ_API_KEY = "test-groq-key";
+    process.env.AI_PROVIDER_ORDER = "groq";
+    process.env.GROQ_REASONING_EFFORT = "high";
+
+    const calls = [];
+    const modelJson = {
+        overall: "alice, your problem-solving data has been compiled.",
+        items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
+    };
+
+    global.fetch = async (url, options) => {
+        calls.push(url);
+        const body = JSON.parse(options.body);
+        if (calls.length === 1) {
+            assert.equal(body.reasoning_effort, "high");
+            assert.deepEqual(body.response_format, { type: "json_object" });
+            return {
+                ok: false,
+                status: 400,
+                text: async () => JSON.stringify({
+                    error: {
+                        message: "Failed to validate JSON.",
+                        code: "json_validate_failed",
+                        failed_generation: "",
+                    },
+                }),
+            };
+        }
+        assert.equal(body.reasoning_effort, "low");
+        assert.equal(body.response_format, undefined);
+        return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({
+                choices: [{ message: { content: JSON.stringify(modelJson) } }],
+            }),
+        };
+    };
+
+    const result = await generateAnalysis({
+        prompt: "Return JSON.",
+        normalise: ratedAI.normaliseRatingAnalysis,
+    });
+
+    assert.equal(result.provider, "groq");
+    assert.equal(calls.length, 2);
 });
 
 test("all providers failing surfaces an error instead of fabricated analysis", async (t) => {
