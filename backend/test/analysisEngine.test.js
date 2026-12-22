@@ -347,12 +347,14 @@ test("prompts switch to the evidence pack when it is supplied", () => {
     assert.match(ratedPrompt, /EVIDENCE \(JSON\)/);
     assert.match(ratedPrompt, /EXACTLY 28 objects/);
     assert.match(ratedPrompt, /CLARITY RULES/);
-    assert.match(ratedPrompt, /exactly three short paragraphs/);
+    assert.match(ratedPrompt, /exactly three paragraphs/);
+    assert.match(ratedPrompt, /"overall":"[^"]*\\n\\n/);
     assert.match(topicPrompt, /TOPIC TABLE/);
     assert.match(topicPrompt, /EVIDENCE \(JSON\)/);
     assert.match(topicPrompt, /EXACTLY 20 objects/);
     assert.match(topicPrompt, /CLARITY RULES/);
-    assert.match(topicPrompt, /exactly three short paragraphs/);
+    assert.match(topicPrompt, /exactly three paragraphs/);
+    assert.match(topicPrompt, /"overall":"[^"]*\\n\\n/);
 });
 
 test("normalisers reject a systematically too-brief analysis", () => {

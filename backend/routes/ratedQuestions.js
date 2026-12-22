@@ -5,7 +5,13 @@ const ai = require("./ratedQuestionsAI");
 const { VERDICTS } = require("../config/analysis");
 const { buildAnalysisEvidence, buildAnalyticsSummary } = require("../services/analysisEngine");
 const { fetchUserRating, getProblemsetMetadata } = require("../services/codeforcesData");
+const {
+    analysisCacheKey,
+    getAnalysisCache,
+    setAnalysisCache,
+} = require("../services/analysisCache");
 const mongoose  = require("mongoose");
+const { randomUUID } = require("crypto");
 
 function problemKey(problem) {
     return `${problem.contestId}-${problem.index}`;
@@ -27,20 +33,35 @@ function sortProblemsByRecommendation(list, recommended = []) {
     });
 }
 
+function createHttpError(statusCode, body) {
+    const error = new Error(body?.message || "Request failed");
+    error.statusCode = statusCode;
+    error.body = body;
+    return error;
+}
 
-router.get('/:user/:tutor',async (req,res)=>{
-    let user = req.params.user;
-    let tutor = req.params.tutor;
+function sendRouteError(res, error, fallbackStatus = 400) {
+    const statusCode = error.statusCode || fallbackStatus;
+    return res.status(statusCode).json(error.body || { message: error.message });
+}
+
+/**
+ * Fetch Codeforces data and build the rating-wise practice sheet plus the
+ * evidence context needed for the companion AI analysis request.
+ */
+async function prepareRatedSheet(user, tutor) {
     let response;
-    try{
+    try {
         response = await axios.get(`https://codeforces.com/api/user.info?handles=${user};${tutor}`);
+    } catch (error) {
+        if (error.response) {
+            throw createHttpError(400, { type: 2, message: error.response.data.comment });
         }
-    catch(error){  
-        if(error.response) return res.status(400).json({type:2 , message:error.response.data.comment});
-        return res.status(400).json({type:3 , message:"Server Error"});
+        throw createHttpError(400, { type: 3, message: "Server Error" });
     }
+
     const userInfo = response.data.result[0] || {};
-    let userProfileData = {
+    const userProfileData = {
         user: userInfo.handle || user,
         rating: userInfo.rating,
         maxRating: userInfo.maxRating,
@@ -48,92 +69,85 @@ router.get('/:user/:tutor',async (req,res)=>{
         maxRank: userInfo.maxRank,
         country: userInfo.country,
         organization: userInfo.organization,
-    }
-    let userRawData,tutorRawData,userRatingHistory,problemsetMetadata;
-    try{
+    };
+
+    let userRawData, tutorRawData, userRatingHistory, problemsetMetadata;
+    try {
         [userRawData, tutorRawData, userRatingHistory, problemsetMetadata] = await Promise.all([
             axios.get(`https://codeforces.com/api/user.status?handle=${user}&from=1&count=1000000000`),
             axios.get(`https://codeforces.com/api/user.status?handle=${tutor}&from=1&count=1000000000`),
             fetchUserRating(user),
             getProblemsetMetadata(),
         ]);
+    } catch (error) {
+        throw createHttpError(400, { message: error.message });
     }
-    catch(error) { return res.status(400).json({message: error.message}); }
 
-
-    let userData = userRawData.data.result,tutorData = tutorRawData.data.result;
-    
-
+    const userData = userRawData.data.result;
+    const tutorData = tutorRawData.data.result;
 
     const verdict = VERDICTS;
-    let verdictArray = [];
-    for(let i = 0;i<verdict.length;i++) verdictArray.push({
-        verdictCount: 0,
-        totalPassedTestCases: 0,
-        avgPassedTestCases: 0
-    });
-    let verdictRatingWise = [];
-    for(let i = 0;i<=40;i++){
-        verdictRatingWise.push([]);
-        for(let j = 0;j<verdict.length;j++) verdictRatingWise[i].push({
+    const verdictArray = [];
+    for (let i = 0; i < verdict.length; i++) {
+        verdictArray.push({
             verdictCount: 0,
             totalPassedTestCases: 0,
-            avgPassedTestCases: 0
-        })
+            avgPassedTestCases: 0,
+        });
+    }
+    const verdictRatingWise = [];
+    for (let i = 0; i <= 40; i++) {
+        verdictRatingWise.push([]);
+        for (let j = 0; j < verdict.length; j++) {
+            verdictRatingWise[i].push({
+                verdictCount: 0,
+                totalPassedTestCases: 0,
+                avgPassedTestCases: 0,
+            });
+        }
     }
 
     // Hashing the user Questions that have been accepted to prevent already done questions
-    let userHash = [];
-    for(let i = 0;i<=3000;i++) userHash.push([]);
-    for(let i = 0;i<userData.length;i++){
+    const userHash = [];
+    for (let i = 0; i <= 3000; i++) userHash.push([]);
+    for (let i = 0; i < userData.length; i++) {
         // For rated questions backend we will skip unrated questions
-        if(!userData[i].problem.rating) continue;
-        if(userData[i].verdict!=='OK'){
-            // Whenever we reached a user non accepted solution we will not hash it but before it we will extract some stats data from it
-            
-
-            /*
-            The first step stores the data for overall analysis of user.
-            here we made a array verdictArray that has some keys which can be mapped with 
-            verdict array so that type of verdct can be known. verdictArray contains 3 field - 
-            verdictCount - the total count of wrong submission of particular type of verdict
-            totalPassedTestCases - overall all test cases that passed in all the problem of particular type
-            avgPassedTestCases - It is calculated at the end using above 2 information
-            */ 
-            for(let j = 0;j<verdict.length;j++){
-                if(userData[i].verdict===verdict[j]){
-                    verdictArray[j].verdictCount+=1;
-                    verdictArray[j].totalPassedTestCases+=userData[i].passedTestCount;    
+        if (!userData[i].problem.rating) continue;
+        if (userData[i].verdict !== "OK") {
+            // Whenever we reach a non-accepted solution we record verdict stats
+            // before skipping it from the accepted-question hash.
+            for (let j = 0; j < verdict.length; j++) {
+                if (userData[i].verdict === verdict[j]) {
+                    verdictArray[j].verdictCount += 1;
+                    verdictArray[j].totalPassedTestCases += userData[i].passedTestCount;
                 }
             }
-            
-            /*
-            In this second step all things are same as step1. But here a detailed analysis can be made because 
-            in this step we have done the step1 for all the rating separately and stored them in ratingTopicWise
-            */
-        
-            for(let j = 0;j<verdict.length;j++){
-                if(userData[i].verdict===verdict[j]){
-                    verdictRatingWise[userData[i].problem.rating/100][j].verdictCount+=1;
-                    verdictRatingWise[userData[i].problem.rating/100][j].totalPassedTestCases+=userData[i].passedTestCount; 
+
+            for (let j = 0; j < verdict.length; j++) {
+                if (userData[i].verdict === verdict[j]) {
+                    verdictRatingWise[userData[i].problem.rating / 100][j].verdictCount += 1;
+                    verdictRatingWise[userData[i].problem.rating / 100][j].totalPassedTestCases += userData[i].passedTestCount;
                     break;
                 }
             }
             continue;
         }
         let flag = 0;
-        let contest = userData[i].problem.contestId;
-        let question = userData[i].problem.index;
-        for(let j = 0;j<userHash[contest].length;j++){
-            if(userHash[contest][j]===question){
+        const contest = userData[i].problem.contestId;
+        const question = userData[i].problem.index;
+        for (let j = 0; j < userHash[contest].length; j++) {
+            if (userHash[contest][j] === question) {
                 flag = 1;
-                break;}
-            } 
-        if(!flag) userHash[contest].push({
-            question:question,
-            isTaken: 0,
-        })
-    };
+                break;
+            }
+        }
+        if (!flag) {
+            userHash[contest].push({
+                question: question,
+                isTaken: 0,
+            });
+        }
+    }
 
     // Derive averages once so the AI receives consistent, ready-to-use data.
     for (let i = 0; i < verdictArray.length; i++) {
@@ -150,52 +164,62 @@ router.get('/:user/:tutor',async (req,res)=>{
         }
     }
 
-    let userCompleted = 0,total = 0; // Here userCompleted are the total questions that are the common question between user and tutor while total quetion are total question done by use...
-    // Also total does not include the questions which are attempted by tutor but yet not accepted but remember those question will appear in final list
-    
+    // userCompleted counts solved problems shared with the tutor; total counts
+    // unique accepted problems in the tutor's rated set.
+    let userCompleted = 0;
+    let total = 0;
+
     // Hashing the tutor questions that are not marked in user hash
-    let tutorHash = [];
-    for(let i = 0;i<=3000;i++) tutorHash.push([]);
-    for(let i = 0;i<tutorData.length;i++){
+    const tutorHash = [];
+    for (let i = 0; i <= 3000; i++) tutorHash.push([]);
+    for (let i = 0; i < tutorData.length; i++) {
         // For rated questions backend we will skip unrated questions
-        if(!tutorData[i].problem.rating) continue;
-        let contest = tutorData[i].problem.contestId;
-        let question = tutorData[i].problem.index;
-        if(userHash[contest]==undefined) continue;
+        if (!tutorData[i].problem.rating) continue;
+        const contest = tutorData[i].problem.contestId;
+        const question = tutorData[i].problem.index;
+        if (userHash[contest] === undefined) continue;
         let flag = 1;
-        for(let j = 0;j<userHash[contest].length;j++){
-            if(userHash[contest][j].question===question){
-                if(tutorData[i].verdict==="OK" && !userHash[contest][j].isTaken){
+        for (let j = 0; j < userHash[contest].length; j++) {
+            if (userHash[contest][j].question === question) {
+                if (tutorData[i].verdict === "OK" && !userHash[contest][j].isTaken) {
                     userHash[contest][j].isTaken = 1;
                     userCompleted++;
-                    total++;}
+                    total++;
+                }
                 flag = 0;
-                break;} 
+                break;
             }
-        if(!flag) continue;
-        for(let j = 0;j<tutorHash[contest].length;j++){
-            if(tutorHash[contest][j].index===question){
-                if(tutorData[i].verdict==="OK"){
-                    tutorHash[contest][j].solution = tutorData[i].id
-                    tutorHash[contest][j].correctAttempt++;}
-                else tutorHash[contest][j].incorrectAttempt++;
+        }
+        if (!flag) continue;
+        for (let j = 0; j < tutorHash[contest].length; j++) {
+            if (tutorHash[contest][j].index === question) {
+                if (tutorData[i].verdict === "OK") {
+                    tutorHash[contest][j].solution = tutorData[i].id;
+                    tutorHash[contest][j].correctAttempt++;
+                } else {
+                    tutorHash[contest][j].incorrectAttempt++;
+                }
                 flag = 0;
-                break;}
+                break;
             }
-        if(!flag) continue;
+        }
+        if (!flag) continue;
         tutorHash[contest].push({
             contestId: contest,
             index: question,
             question: tutorData[i].problem.name,
             rating: Number(tutorData[i].problem.rating),
-            solution: (tutorData[i].verdict==="OK") ? tutorData[i].id:`NA`,
+            solution: tutorData[i].verdict === "OK" ? tutorData[i].id : "NA",
             correctAttempt: 0,
             incorrectAttempt: 0,
         });
-        (tutorData[i].verdict==="OK") ? tutorHash[contest][tutorHash[contest].length-1].correctAttempt++ : tutorHash[contest][tutorHash[contest].length-1].incorrectAttempt++;
-        if(tutorHash[contest][tutorHash[contest].length-1].correctAttempt===1) total++;
+        if (tutorData[i].verdict === "OK") {
+            tutorHash[contest][tutorHash[contest].length - 1].correctAttempt++;
+        } else {
+            tutorHash[contest][tutorHash[contest].length - 1].incorrectAttempt++;
+        }
+        if (tutorHash[contest][tutorHash[contest].length - 1].correctAttempt === 1) total++;
     }
-    
 
     let evidence = null;
     try {
@@ -215,18 +239,18 @@ router.get('/:user/:tutor',async (req,res)=>{
     const recommendedProblems = evidence?.tutorComparison?.recommendedProblems || [];
     const analytics = evidence ? buildAnalyticsSummary(evidence) : null;
 
-    let ratedArray = [];
-    for(let i = 0;i<=40;i++) ratedArray.push([]);
-    for(let i = 0;i<tutorHash.length;i++){
-        for(let j = 0;j<tutorHash[i].length;j++){
-            let acceptance= ((tutorHash[i][j].correctAttempt)/(tutorHash[i][j].correctAttempt+tutorHash[i][j].incorrectAttempt))*100;
-            let acceptancePercentage = Math.round(acceptance*100)/100;
-            ratedArray[tutorHash[i][j].rating/100].push({
+    const ratedArray = [];
+    for (let i = 0; i <= 40; i++) ratedArray.push([]);
+    for (let i = 0; i < tutorHash.length; i++) {
+        for (let j = 0; j < tutorHash[i].length; j++) {
+            const acceptance = (tutorHash[i][j].correctAttempt / (tutorHash[i][j].correctAttempt + tutorHash[i][j].incorrectAttempt)) * 100;
+            const acceptancePercentage = Math.round(acceptance * 100) / 100;
+            ratedArray[tutorHash[i][j].rating / 100].push({
                 contestId: tutorHash[i][j].contestId,
                 index: tutorHash[i][j].index,
                 question: tutorHash[i][j].question,
                 solution: tutorHash[i][j].solution,
-                acceptanceRate: `${acceptancePercentage}%`
+                acceptanceRate: `${acceptancePercentage}%`,
             });
         }
     }
@@ -235,17 +259,50 @@ router.get('/:user/:tutor',async (req,res)=>{
         sortProblemsByRecommendation(bucket, recommendedProblems);
     }
 
-    let dataForAi = {
+    const dataForAi = {
         userProfileData,
         verdict,
         verdictArray,
         verdictRatingWise,
         evidence,
+    };
+
+    const sheetId = randomUUID();
+
+    return {
+        sheetId,
+        user,
+        tutor,
+        avatar: userInfo.titlePhoto || null,
+        userCompleted,
+        total,
+        ratedArray,
+        dataForAi,
+        analytics,
+        recommendedProblems,
+    };
+}
+
+// Companion endpoint: waits on the AI providers only, using the context
+// prepared by the base sheet request (or recomputes it if the cache expired).
+router.get("/:user/:tutor/analysis", async (req, res) => {
+    const user = req.params.user;
+    const tutor = req.params.tutor;
+    const cacheKey = analysisCacheKey("epsilon", user, tutor);
+
+    let prepared = getAnalysisCache(cacheKey);
+    if (!prepared) {
+        try {
+            prepared = await prepareRatedSheet(user, tutor);
+            setAnalysisCache(cacheKey, prepared);
+        } catch (error) {
+            return sendRouteError(res, error);
+        }
     }
-    
+
     let aiResult;
     try {
-        aiResult = await ai(dataForAi);
+        aiResult = await ai(prepared.dataForAi);
     } catch (error) {
         console.error("Rated AI analysis failed:", error.message);
         const statusCode = error.statusCode || 502;
@@ -257,37 +314,56 @@ router.get('/:user/:tutor',async (req,res)=>{
 
     const { parsed, provider: aiProvider } = aiResult;
 
-    try{
-        const increamentedCount = await mongoose.connection.db.collection("epsilon_count").findOneAndUpdate(
+    try {
+        await mongoose.connection.db.collection("epsilon_count").findOneAndUpdate(
             {},
-            {$inc:{count:1}},
+            { $inc: { count: 1 } },
             {
-               upsert: true,
-               returnDocument: "after"
-            })
-        }
-
-    catch(error){
+                upsert: true,
+                returnDocument: "after",
+            }
+        );
+    } catch (error) {
         console.log(error);
     }
 
+    res.status(200).json({
+        type: 1,
+        status: "analysis",
+        sheetId: prepared.sheetId,
+        parsed,
+        aiProvider,
+        analytics: prepared.analytics,
+        recommendedProblems: prepared.recommendedProblems,
+    });
+});
 
+// Base endpoint: returns the practice sheet immediately without waiting for AI.
+router.get("/:user/:tutor", async (req, res) => {
+    const user = req.params.user;
+    const tutor = req.params.tutor;
 
+    let prepared;
+    try {
+        prepared = await prepareRatedSheet(user, tutor);
+    } catch (error) {
+        return sendRouteError(res, error);
+    }
+
+    setAnalysisCache(analysisCacheKey("epsilon", user, tutor), prepared);
 
     res.status(200).json({
         type: 1,
-        user,
-        parsed,
-        aiProvider,
-        avatar: response.data.result[0].titlePhoto,
-        userCompleted,
-        total,
-        ratedArray,
-        recommendedProblems,
-        analytics,
+        status: "sheet",
+        sheetId: prepared.sheetId,
+        user: prepared.user,
+        tutor: prepared.tutor,
+        analysisPending: true,
+        avatar: prepared.avatar,
+        userCompleted: prepared.userCompleted,
+        total: prepared.total,
+        ratedArray: prepared.ratedArray,
     });
-        })
+});
 
-
-
-module.exports = router
+module.exports = router;

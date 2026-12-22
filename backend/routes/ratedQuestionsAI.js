@@ -104,7 +104,7 @@ WHAT TO INFER
 OUTPUT CONTRACT
 Return ONE JSON object with exactly these keys:
 {
-  "overall": "<handle>, <one-sentence bottom line>\n\n<~60 words on what the data shows: strongest band, breakdown band, main failure pattern>\n\n<~50 words on what to practise next>",
+  "overall": "<handle>, <one-sentence bottom line>\\n\\n<~60 words on what the data shows: strongest band, breakdown band, main failure pattern>\\n\\n<~50 words on what to practise next>",
   "items": [
     { "rating": 800, "analysis": "~60-word plain-English analysis for this rating..." }
   ]
@@ -114,7 +114,7 @@ CLARITY RULES
 - Write for a strong competitive programmer who has not seen the data. Plain, direct English; one idea per sentence; sentences under 25 words.
 - Explain any term that is not everyday competitive-programming language the first time it appears.
 - Use exact counts or percentages only where they support a point; do not list more than three numbers in one sentence.
-- Do not write one dense paragraph. Separate the three parts of "overall" with blank lines (\n\n in JSON).
+- Do not write one dense paragraph. Separate the three parts of "overall" with blank lines (\\n\\n in JSON).
 - Each rating item should be 2-4 short sentences: what happens at this rating, what it means, what to do. Do not stack statistics.
 
 HARD RULES
@@ -177,29 +177,38 @@ WHAT TO INFER
 
 OUTPUT
 Return ONE JSON object:
-{"overall":"<handle>, <one-sentence bottom line>\n\n<evidence paragraph>\n\n<2-week plan paragraph>","items":[{"rating":800,"analysis":"<60-90 words in 2-4 short sentences>"}]}
+{"overall":"<handle>, <one-sentence bottom line>\\n\\n<evidence paragraph>\\n\\n<2-week plan paragraph>","items":[{"rating":800,"analysis":"<60-90 words in 2-4 short sentences>"}]}
 
 CLARITY RULES
 - Write for a strong competitive programmer who has not seen the evidence. Use plain, direct English: one idea per sentence, sentences under 25 words, no filler or praise.
-- "overall" must be 140-190 words in exactly three short paragraphs separated by blank lines (\n\n in JSON):
+- "overall" must be 140-190 words in exactly three paragraphs separated by blank lines. In JSON the overall string must contain \\n\\n twice. Each paragraph must be 45-60 words.
   1. Start with the handle followed by a comma and a one-sentence bottom line: current level, main strength, main blocker.
   2. What the evidence shows: one clear strength, the main blocker, and the strongest behavioural signal (failure type, contest vs practice, or momentum). Use at most two key numbers per sentence.
   3. What to do in the next two weeks: a concrete, prioritised plan with rating range, what to fix first, and what to stop.
 - Explain model terms in plain words on first use: "estimated level" = fitted ability on the problem-rating scale; "uncertainty ± N" = error margin around that estimate; "comfort / stretch / too-hard bands" = problem ratings where you should be reliable / stretched / overextended; "first try" = solved on the first submission; "near miss" = failed after passing most tests.
 - Never output raw field names or unexplained model jargon ("1PL", "sigmoid", "logistic", "SE", "formDelta", "weaknessScore", "contestVsPracticeDelta"). Write "uncertainty ± N", not "SE".
 - Round percentages to whole numbers. Use exact numbers only where they support a point; do not list more than three numbers in one sentence.
-- Each rating item must be 60-90 words in 2-4 short sentences: (a) what happens in this band, (b) what it means in plain terms, (c) what to practise or avoid. Start with the observation, not "At rating X". Do not stack statistics.
+- Each rating item with attempted>0 MUST be 60-90 words (aim for 75) in exactly 4 complete sentences of 15-25 words each. Do not write a 1-2 sentence summary. Use all three parts:
+  1. What the band's data shows: attempt volume, results, and the dominant failure pattern.
+  2. What that pattern means about skill, habits, or readiness in plain terms.
+  3. What to practise or avoid here, with two concrete actions or drills.
+  Start with the observation, not "At rating X". Do not stack statistics; develop the meaning and action instead.
+- Depth example (illustrative only; never reuse its numbers or facts): "Six attempts in the 1500 band produced two solves and four failures, mostly wrong answers after passing most tests. The low observed rate against the model's high prediction points to fragile implementation rather than missing ideas. Before submitting, test both the smallest and largest allowed cases and walk through every boundary condition by hand. Practise six 1500-rated problems this week and review each failed submission before opening the next one."
 
 HARD RULES
 - items: EXACTLY ${ANALYSED_RATINGS.length} objects, every rating ${MIN_ANALYSED_RATING}-${MAX_ANALYSED_RATING} in ascending order, multiples of 100. Required ratings: ${ANALYSED_RATINGS.join(", ")}.
-- attempted=0: say there is no rated attempt at that band and the data is insufficient; do not invent a weakness.
-- attempted>0: use real counts/rates; compare observed solve rate with predicted solve probability when both exist. Hard minimum 60 words; entries under 45 words are invalid.
+- attempted=0: say there is no rated attempt at that band and the data is insufficient; do not invent a weakness. A concise 1-2 sentence note is fine.
+- attempted>0: use real counts/rates; compare observed solve rate with predicted solve probability when both exist. Hard minimum 60 words. Keep writing until the item has at least 60 words; entries under 45 words are invalid and more than a quarter below 55 words is rejected.
+- Small sample rule: attempted=1, 2, or 3 still requires the full 60-90 word analysis. Explain that the estimate is noisy, what the few attempts suggest, and what to practise next; do not shorten because the sample is small.
 - Interpret rows for practice; do not restate the table. Never claim solved exceeds attempts.
 - A band with observedSolveRate near 1 but a low firstTryRate is mastered with iteration cost. Describe the cost, not an inability or deficiency.
 - Do not mention unsupported problems, topics, techniques, or counts.
 - If confidence is low or standardError is large, call the estimate noisy.
 - If skillModel.available is false, do not invent ability or zones; say the sample is too small.
-- Use competitive-programming terminology, but no unexplained model jargon or field names. Return ONLY the JSON object, no markdown or prose.`;
+- Use competitive-programming terminology, but no unexplained model jargon or field names. Return ONLY the JSON object, no markdown or prose.
+
+FINAL LENGTH CHECK
+Before returning, verify the overall assessment is 140-190 words and every item with attempted>0 is 60-90 words. Expand any short item with specific interpretation and concrete actions until it meets the minimum.`;
 }
 
 function buildPrompt(data) {

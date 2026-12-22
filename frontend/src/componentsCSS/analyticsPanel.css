@@ -1,3 +1,60 @@
+@keyframes analyticsShimmer{
+    from{
+        background-position: 200% 0;
+    }
+    to{
+        background-position: -200% 0;
+    }
+}
+
+@keyframes analyticsSweep{
+    from{
+        left: -40%;
+    }
+    to{
+        left: 110%;
+    }
+}
+
+@keyframes analyticsPulse{
+    0%,
+    100%{
+        opacity: 1;
+        transform: scale(1);
+    }
+    50%{
+        opacity: 0.35;
+        transform: scale(0.72);
+    }
+}
+
+@keyframes analyticsCurveDraw{
+    from{
+        stroke-dashoffset: 1;
+    }
+    to{
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes analyticsGrow{
+    from{
+        transform: scaleX(0);
+    }
+    to{
+        transform: scaleX(1);
+    }
+}
+
+@keyframes analyticsFadeIn{
+    from{
+        opacity: 0;
+    }
+    to{
+        opacity: 1;
+    }
+}
+
 .analyticsPanel{
     display: flex;
     flex-direction: column;
@@ -6,6 +63,170 @@
     border-bottom: 1px solid var(--line-soft);
     background-color: transparent;
     animation: contentSwap 0.35s ease-out;
+}
+
+.analyticsLoadingStatus{
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.analyticsLoadingDot{
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--red);
+    box-shadow: 0 0 8px rgba(var(--red-rgb), 0.55);
+    animation: analyticsPulse 1.3s ease-in-out infinite;
+}
+
+.analyticsIndeterminate{
+    position: relative;
+    height: 2px;
+    margin-top: -6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background-color: var(--track-bg);
+}
+
+.analyticsIndeterminate span{
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 35%;
+    border-radius: inherit;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(var(--red-rgb), 0.85),
+        transparent
+    );
+    animation: analyticsSweep 1.4s ease-in-out infinite;
+}
+
+.analyticsSkeletonLine{
+    display: block;
+    border-radius: 3px;
+    background: linear-gradient(
+        90deg,
+        var(--line-soft) 25%,
+        var(--line-strong) 45%,
+        var(--line-soft) 65%
+    );
+    background-size: 200% 100%;
+    animation: analyticsShimmer 1.6s ease-in-out infinite;
+}
+
+.analyticsSkeletonLabel{
+    width: 58%;
+    height: 8px;
+}
+
+.analyticsSkeletonValue{
+    width: 46%;
+    height: 22px;
+    margin: 3px 0 2px;
+}
+
+.analyticsSkeletonHint{
+    width: 86%;
+    height: 9px;
+}
+
+.analyticsSkeletonHeading{
+    width: 42%;
+    height: 9px;
+}
+
+.analyticsSkeletonCurve{
+    width: 100%;
+    height: 150px;
+    border-radius: 6px;
+    opacity: 0.8;
+}
+
+.analyticsSkeletonBar{
+    width: 100%;
+    height: 4px;
+    margin-top: 2px;
+}
+
+.analyticsSkeletonBand{
+    width: 100%;
+    height: 34px;
+    border-radius: 4px;
+}
+
+.analyticsSkeletonRow{
+    width: 100%;
+    height: 12px;
+}
+
+.analyticsSkeletonRowShort{
+    width: 64%;
+}
+
+.analyticsError{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px 24px;
+    padding: 16px 18px;
+    border-left: 2px solid var(--red);
+    border-radius: 0 8px 8px 0;
+    background-color: rgba(var(--red-rgb), 0.045);
+    animation: contentSwap 0.35s ease-out;
+}
+
+.analyticsErrorCopy{
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.analyticsErrorTitle{
+    font-family: "Inter", sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text);
+}
+
+.analyticsErrorMessage{
+    max-width: 72ch;
+    font-family: "DM Sans", sans-serif;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--text-3);
+    overflow-wrap: anywhere;
+}
+
+.analyticsRetry{
+    flex: none;
+    padding: 8px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background-color: transparent;
+    font-family: "Inter", sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text);
+    transition:
+        border-color 0.18s ease,
+        color 0.18s ease,
+        background-color 0.18s ease;
+}
+
+.analyticsRetry:hover,
+.analyticsRetry:focus-visible{
+    border-color: var(--red);
+    color: var(--red);
+    background-color: rgba(var(--red-rgb), 0.07);
 }
 
 .analyticsPanel ::selection{
@@ -42,11 +263,11 @@
 
 .analyticsMeta{
     font-family: "DM Sans", sans-serif;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 400;
     line-height: 1.5;
     letter-spacing: 0.005em;
-    color: var(--text-3);
+    color: var(--text-2);
 }
 
 .analyticsStats{
@@ -73,9 +294,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: "Inter", sans-serif;
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 600;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--text-3);
 }
@@ -96,9 +317,9 @@
 
 .analyticsStatHint{
     font-family: "DM Sans", sans-serif;
-    font-size: 10.5px;
-    line-height: 1.45;
-    color: var(--text-3);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-2);
     overflow-wrap: anywhere;
     text-wrap: pretty;
 }
@@ -139,9 +360,9 @@
     align-items: center;
     gap: 8px;
     font-family: "Inter", sans-serif;
-    font-size: 10px;
+    font-size: 10.5px;
     font-weight: 600;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.15em;
     text-transform: uppercase;
     color: var(--text-3);
     white-space: nowrap;
@@ -159,10 +380,10 @@
 .analyticsSectionMeta{
     min-width: 0;
     font-family: "DM Sans", sans-serif;
-    font-size: 10.5px;
+    font-size: 11px;
     line-height: 1.45;
     text-align: right;
-    color: var(--text-3);
+    color: var(--text-2);
 }
 
 .analyticsCurve{
@@ -170,22 +391,25 @@
     width: 100%;
     height: auto;
     overflow: visible;
+    animation: analyticsFadeIn 0.45s ease-out both;
 }
 
 .analyticsCurveGrid{
     stroke: var(--line-soft);
     stroke-width: 1;
+    vector-effect: non-scaling-stroke;
 }
 
 .analyticsCurveAxisLabel{
-    fill: var(--text-4);
+    fill: var(--text-3);
     font-family: "Inter", sans-serif;
-    font-size: 9px;
+    font-size: 9.5px;
     font-variant-numeric: tabular-nums;
 }
 
 .analyticsCurveArea{
     fill: url(#analyticsCurveFill);
+    animation: analyticsFadeIn 0.6s ease-out 0.15s both;
 }
 
 .analyticsCurveLine{
@@ -195,6 +419,14 @@
     stroke-linecap: round;
     stroke-linejoin: round;
     filter: drop-shadow(0 0 5px rgba(var(--red-rgb), 0.35));
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    vector-effect: non-scaling-stroke;
+    animation: analyticsCurveDraw 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+}
+
+.analyticsCurveMarkerGroup{
+    animation: analyticsFadeIn 0.45s ease-out 0.35s both;
 }
 
 .analyticsCurveMarker{
@@ -202,12 +434,24 @@
     stroke-width: 1;
     stroke-dasharray: 3 4;
     opacity: 0.5;
+    vector-effect: non-scaling-stroke;
+}
+
+.analyticsCurvePointHalo{
+    fill: rgba(var(--red-rgb), 0.16);
+}
+
+.analyticsCurvePoint{
+    fill: var(--red);
+    stroke: var(--surface);
+    stroke-width: 1.5;
+    filter: drop-shadow(0 0 5px rgba(var(--red-rgb), 0.5));
 }
 
 .analyticsCurveMarkerLabel{
     fill: var(--text-2);
     font-family: "Inter", sans-serif;
-    font-size: 9px;
+    font-size: 9.5px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
@@ -265,11 +509,11 @@
 .analyticsLegend{
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 4px 11px;
     font-family: "DM Sans", sans-serif;
-    font-size: 10px;
+    font-size: 10.5px;
     line-height: 1.45;
-    color: var(--text-3);
+    color: var(--text-2);
 }
 
 .analyticsLegend > span{
@@ -299,15 +543,15 @@
 
 .analyticsLine{
     font-family: "DM Sans", sans-serif;
-    font-size: 11.5px;
+    font-size: 12px;
     line-height: 1.55;
-    color: var(--text-3);
+    color: var(--text-2);
     overflow-wrap: anywhere;
 }
 
 .analyticsEmptyState{
     font-family: "DM Sans", sans-serif;
-    font-size: 12px;
+    font-size: 12.5px;
     line-height: 1.6;
     color: var(--text-3);
 }
@@ -321,6 +565,117 @@
     border-top: 1px solid var(--line-soft);
 }
 
+.analyticsMomentumGrid{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+}
+
+.analyticsMomentumItem{
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 8px 0 8px 12px;
+    border-left: 1px solid var(--line-soft);
+}
+
+.analyticsMomentumItem:nth-child(2n + 1){
+    padding-left: 0;
+    border-left: 0;
+}
+
+.analyticsMomentumLabel{
+    font-family: "Inter", sans-serif;
+    font-size: 8.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    overflow-wrap: anywhere;
+}
+
+.analyticsMomentumValue{
+    font-family: "Inter", sans-serif;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+}
+
+.analyticsBandSection{
+    gap: 9px;
+}
+
+.analyticsBandList{
+    display: flex;
+    flex-direction: column;
+}
+
+.analyticsBandRow{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.analyticsBandRow:first-child{
+    padding-top: 0;
+}
+
+.analyticsBandRow:last-child{
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.analyticsBandMain{
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.analyticsBandRange{
+    font-family: "DM Sans", sans-serif;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+}
+
+.analyticsBandMeta{
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "DM Sans", sans-serif;
+    font-size: 10.5px;
+    font-style: normal;
+    line-height: 1.35;
+    color: var(--text-3);
+}
+
+.analyticsBandRate{
+    flex: none;
+    font-family: "Inter", sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+}
+
+.analyticsBandRowWeak .analyticsBandRate{
+    color: var(--red);
+}
+
 .analyticsFailureList{
     display: flex;
     flex-direction: column;
@@ -332,7 +687,7 @@
 
 .analyticsFailureRow{
     display: grid;
-    grid-template-columns: minmax(72px, 0.95fr) minmax(36px, 1.4fr) auto;
+    grid-template-columns: minmax(86px, 1.05fr) minmax(36px, 1.35fr) 26px;
     align-items: center;
     gap: 10px;
     min-width: 0;
@@ -343,13 +698,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: "DM Sans", sans-serif;
-    font-size: 12px;
+    font-size: 12.5px;
     color: var(--text-2);
 }
 
 .analyticsFailureTrack{
     display: block;
-    height: 3px;
+    height: 4px;
     border-radius: 999px;
     background-color: var(--track-bg);
     overflow: hidden;
@@ -360,13 +715,20 @@
     height: 100%;
     border-radius: inherit;
     background-color: var(--red);
-    opacity: 0.72;
+    opacity: 0.36;
+    transform-origin: left center;
     transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: analyticsGrow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.analyticsFailureFillPrimary{
+    opacity: 1;
+    box-shadow: 0 0 10px rgba(var(--red-rgb), 0.35);
 }
 
 .analyticsFailureValue{
     font-family: "Inter", sans-serif;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
@@ -382,9 +744,9 @@
 .analyticsMicroLabel{
     display: block;
     font-family: "Inter", sans-serif;
-    font-size: 8.5px;
+    font-size: 9px;
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.11em;
     text-transform: uppercase;
     color: var(--text-3);
 }
@@ -396,10 +758,10 @@
 
 .analyticsTopicRow{
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 7px 0;
+    gap: 12px;
+    padding: 8px 0;
     border-bottom: 1px solid var(--line-soft);
     min-width: 0;
 }
@@ -412,13 +774,31 @@
     border-bottom: 0;
 }
 
+.analyticsTopicMain{
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
 .analyticsTopicName{
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: "DM Sans", sans-serif;
-    font-size: 12.5px;
+    font-size: 13px;
+    line-height: 1.25;
     color: var(--text-2);
+}
+
+.analyticsTopicMeta{
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "DM Sans", sans-serif;
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: var(--text-3);
 }
 
 .analyticsTopicNums{
@@ -427,7 +807,7 @@
     align-items: baseline;
     gap: 7px;
     font-family: "Inter", sans-serif;
-    font-size: 10.5px;
+    font-size: 11px;
     font-variant-numeric: tabular-nums;
 }
 
@@ -451,8 +831,8 @@
 
 .analyticsStrength{
     font-family: "DM Sans", sans-serif;
-    font-size: 12px;
-    color: var(--text-3);
+    font-size: 12.5px;
+    color: var(--text-2);
     white-space: nowrap;
 }
 
@@ -485,8 +865,9 @@
 
 .analyticsCoverageLine span{
     font-family: "DM Sans", sans-serif;
-    font-size: 11px;
-    color: var(--text-3);
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-2);
 }
 
 .analyticsGapLine{
@@ -532,7 +913,9 @@
     border-radius: inherit;
     background-color: var(--red);
     box-shadow: 0 0 12px rgba(var(--red-rgb), 0.45);
+    transform-origin: left center;
     transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: analyticsGrow 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .analyticsNext{
@@ -558,6 +941,11 @@
     border-radius: 6px;
 }
 
+.analyticsNextItem:focus-visible{
+    outline: 1px solid var(--red);
+    outline-offset: 6px;
+}
+
 .analyticsNextIndex{
     flex: none;
     padding-top: 1px;
@@ -572,6 +960,7 @@
 
 .analyticsNextBody{
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 3px;
     min-width: 0;
@@ -584,6 +973,7 @@
     font-family: "DM Sans", sans-serif;
     font-size: 12.5px;
     font-weight: 600;
+    line-height: 1.35;
     color: var(--text);
     transition: color 0.18s ease-out;
 }
@@ -604,9 +994,43 @@
     white-space: nowrap;
     font-style: normal;
     font-family: "Inter", sans-serif;
-    font-size: 10px;
+    font-size: 10.5px;
+    line-height: 1.4;
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
+}
+
+.analyticsNextReason{
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin-top: 1px;
+    font-family: "DM Sans", sans-serif;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-3);
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+}
+
+.analyticsNextArrow{
+    flex: none;
+    margin-left: 2px;
+    font-family: "DM Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--text-3);
+    transition:
+        transform 0.18s ease-out,
+        color 0.18s ease-out;
+}
+
+.analyticsNextItem:hover .analyticsNextArrow,
+.analyticsNextItem:focus-visible .analyticsNextArrow{
+    color: var(--red);
+    transform: translate(2px, -2px);
 }
 
 @media (max-width: 1320px){
@@ -644,6 +1068,12 @@
     }
 }
 
+@media (max-width: 1020px){
+    .analyticsNextList{
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 780px){
     .analyticsPanel{
         gap: 16px;
@@ -652,6 +1082,11 @@
 
     .analyticsHeading{
         font-size: 16px;
+    }
+
+    .analyticsStatLabel{
+        font-size: 9.5px;
+        letter-spacing: 0.08em;
     }
 
     .analyticsStats{
@@ -727,5 +1162,15 @@
 
     .analyticsSectionMeta{
         text-align: left;
+    }
+}
+
+@media (prefers-reduced-motion: reduce){
+    .analyticsPanel,
+    .analyticsPanel *{
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
     }
 }

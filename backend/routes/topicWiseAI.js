@@ -102,7 +102,7 @@ WHAT TO INFER
 OUTPUT CONTRACT
 Return ONE JSON object with exactly these keys:
 {
-  "overall": "<handle>, <one-sentence bottom line>\n\n<~60 words on what the data shows: strongest topics, weakest topics, main failure pattern>\n\n<~50 words on what to practise next>",
+  "overall": "<handle>, <one-sentence bottom line>\\n\\n<~60 words on what the data shows: strongest topics, weakest topics, main failure pattern>\\n\\n<~50 words on what to practise next>",
   "items": [
     { "topic": "implementation", "analysis": "~60-word plain-English analysis for this topic..." }
   ]
@@ -112,7 +112,7 @@ CLARITY RULES
 - Write for a strong competitive programmer who has not seen the data. Plain, direct English; one idea per sentence; sentences under 25 words.
 - Explain any term that is not everyday competitive-programming language the first time it appears.
 - Use exact counts or percentages only where they support a point; do not list more than three numbers in one sentence.
-- Do not write one dense paragraph. Separate the three parts of "overall" with blank lines (\n\n in JSON).
+- Do not write one dense paragraph. Separate the three parts of "overall" with blank lines (\\n\\n in JSON).
 - Each topic item should be 2-4 short sentences: what happens in this topic, what it means, what to do. Do not stack statistics.
 
 HARD RULES
@@ -175,29 +175,38 @@ WHAT TO INFER
 
 OUTPUT
 Return ONE JSON object:
-{"overall":"<handle>, <one-sentence bottom line>\n\n<evidence paragraph>\n\n<2-week plan paragraph>","items":[{"topic":"implementation","analysis":"<60-90 words in 2-4 short sentences>"}]}
+{"overall":"<handle>, <one-sentence bottom line>\\n\\n<evidence paragraph>\\n\\n<2-week plan paragraph>","items":[{"topic":"implementation","analysis":"<60-90 words in 2-4 short sentences>"}]}
 
 CLARITY RULES
 - Write for a strong competitive programmer who has not seen the evidence. Use plain, direct English: one idea per sentence, sentences under 25 words, no filler or praise.
-- "overall" must be 140-190 words in exactly three short paragraphs separated by blank lines (\n\n in JSON):
+- "overall" must be 140-190 words in exactly three paragraphs separated by blank lines. In JSON the overall string must contain \\n\\n twice. Each paragraph must be 45-60 words.
   1. Start with the handle followed by a comma and a one-sentence bottom line: strongest topics, real topic gaps, main blocker.
   2. What the evidence shows: strongest topics, weakest topics with enough evidence, and the strongest behavioural signal (failure type, contest vs practice, or momentum). Use at most two key numbers per sentence.
   3. What to do in the next two weeks: a concrete, prioritised plan with topics, what to fix first, and what to avoid.
 - Explain model terms in plain words on first use: "estimated level" = fitted ability on the problem-rating scale; "uncertainty ± N" = error margin around that estimate; "gap" = how far a topic sits below your overall level; "first try" = solved on the first submission; "near miss" = failed after passing most tests.
 - Never output raw field names or unexplained model jargon ("1PL", "sigmoid", "logistic", "SE", "weaknessScore", "formDelta", "contestVsPracticeDelta"). Write "uncertainty ± N", not "SE".
 - Round percentages to whole numbers. Use exact numbers only where they support a point; do not list more than three numbers in one sentence.
-- Each topic item must be 60-90 words in 2-4 short sentences: (a) what happens in this topic, (b) what it means in plain terms, (c) what to practise or avoid. Start with the observation, not the topic name. Do not stack statistics.
+- Each topic item with attempted>0 MUST be 60-90 words (aim for 75) in exactly 4 complete sentences of 15-25 words each. Do not write a 1-2 sentence summary. Use all three parts:
+  1. What the topic's data shows: attempt volume, results, and the dominant failure pattern.
+  2. What that pattern means about skill, habits, or readiness in plain terms.
+  3. What to practise or avoid here, with two concrete actions or drills.
+  Start with the observation, not the topic name. Do not stack statistics; develop the meaning and action instead.
+- Depth example (illustrative only; never reuse its numbers or facts): "Across fourteen graph attempts you solved eight and failed six times, with wrong answers dominating the failures. The mixed results suggest you recognise the core patterns but lose accuracy when a problem combines two ideas. Spend one session writing breadth-first and shortest-path templates from memory, then check every edge case on small custom tests. Keep graph practice in the 1400-1700 range until first-try accuracy improves."
 
 HARD RULES
 - items: EXACTLY ${TOPICS.length} objects, one per topic in the supplied data, in the same order, using exact lowercase topic names. Required topics: ${TOPICS.join(", ")}. Do not omit any, including the final "interactive" entry; stopping before it is a failed answer.
-- attempted=0: say there is no rated attempt in that topic and the data is insufficient; do not invent a weakness.
-- attempted>0: use real counts/rates; if ability is null, say the sample is too small for a stable estimate. Hard minimum 60 words; entries under 45 words are invalid.
+- attempted=0: say there is no rated attempt in that topic and the data is insufficient; do not invent a weakness. A concise 1-2 sentence note is fine.
+- attempted>0: use real counts/rates; if ability is null, say the sample is too small for a stable estimate. Hard minimum 60 words. Keep writing until the item has at least 60 words; entries under 45 words are invalid and more than a quarter below 55 words is rejected.
+- Small sample rule: attempted=1, 2, or 3 still requires the full 60-90 word analysis. Explain that the estimate is noisy, what the few attempts suggest, and what to practise next; do not shorten because the sample is small.
 - Interpret rows for practice; do not restate the table. Never claim solved exceeds attempts.
 - Do not mention unsupported problems, techniques, or counts.
 - A topic with a negative weakness score is stronger than the player's overall level. If no topic sits clearly below the overall level (gap roughly above 50 points) with acceptable confidence, say there is no material topic gap; do not manufacture a weakness from noise.
 - If confidence is low or standard error is large, call the estimate noisy.
 - If skillModel.available is false, do not invent ability or zones; say the sample is too small.
-- Use competitive-programming terminology, but no unexplained model jargon or field names. Return ONLY the JSON object, no markdown or prose.`;
+- Use competitive-programming terminology, but no unexplained model jargon or field names. Return ONLY the JSON object, no markdown or prose.
+
+FINAL LENGTH CHECK
+Before returning, verify the overall assessment is 140-190 words and every item with attempted>0 is 60-90 words. Expand any short item with specific interpretation and concrete actions until it meets the minimum.`;
 }
 
 function buildPrompt(data) {

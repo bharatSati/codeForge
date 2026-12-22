@@ -150,6 +150,54 @@
     color: var(--text-2);
 }
 
+.card1MessageMuted{
+    color: var(--text-3);
+}
+
+.card1Skeleton{
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    width: 100%;
+    max-width: 78ch;
+    padding-top: 4px;
+}
+
+.card1SkeletonLine{
+    display: block;
+    height: 10px;
+    border-radius: 3px;
+    background: linear-gradient(
+        90deg,
+        var(--line-soft) 25%,
+        var(--line-strong) 45%,
+        var(--line-soft) 65%
+    );
+    background-size: 200% 100%;
+    animation: card1SkeletonShimmer 1.6s ease-in-out infinite;
+}
+
+.card1SkeletonLine:nth-child(1){
+    width: 96%;
+}
+
+.card1SkeletonLine:nth-child(2){
+    width: 100%;
+}
+
+.card1SkeletonLine:nth-child(3){
+    width: 64%;
+}
+
+@keyframes card1SkeletonShimmer{
+    from{
+        background-position: 200% 0;
+    }
+    to{
+        background-position: -200% 0;
+    }
+}
+
 @media (max-width: 900px){
     .card1{
         grid-template-columns: 1fr;

@@ -5,7 +5,7 @@ const VERDICT_LABELS = {
     TIME_LIMIT_EXCEEDED: "Time limit",
     MEMORY_LIMIT_EXCEEDED: "Memory limit",
     RUNTIME_ERROR: "Runtime error",
-    COMPILATION_ERROR: "Compilation error",
+    COMPILATION_ERROR: "Compile error",
     PRESENTATION_ERROR: "Presentation error",
     IDLENESS_LIMIT_EXCEEDED: "Idleness limit",
     SECURITY_VIOLATED: "Security violation",
@@ -94,6 +94,26 @@ function clampRating(value) {
     return clamp(number, MIN_RATING, MAX_RATING);
 }
 
+function curveProbabilityAt(curve, rating) {
+    if (!curve.length) return null;
+    const first = curve[0];
+    const last = curve[curve.length - 1];
+    if (rating <= first.rating) return first.probability;
+    if (rating >= last.rating) return last.probability;
+
+    for (let index = 1; index < curve.length; index += 1) {
+        const previous = curve[index - 1];
+        const next = curve[index];
+        if (rating <= next.rating) {
+            const span = next.rating - previous.rating;
+            if (!span) return next.probability;
+            const progress = (rating - previous.rating) / span;
+            return previous.probability + progress * (next.probability - previous.probability);
+        }
+    }
+    return last.probability;
+}
+
 function SolveCurve({ curve, zones, currentRating }) {
     if (!curve.length) return null;
 
@@ -135,14 +155,27 @@ function SolveCurve({ curve, zones, currentRating }) {
     const probabilityTicks = [0, 0.5, 1];
     const ratingTicks = [800, 1400, 2000, 2600, 3200, 3500];
     const markerRating = clampRating(currentRating);
+    const markerProbability = markerRating != null
+        ? curveProbabilityAt(curve, markerRating)
+        : null;
     const markerLabelX = markerRating != null
-        ? clamp(x(markerRating), pad.left + 32, width - pad.right - 32)
+        ? clamp(x(markerRating), pad.left + 52, width - pad.right - 52)
+        : null;
+    const markerLabelY = markerProbability != null && markerProbability > 0.7
+        ? pad.top + innerHeight - 8
+        : pad.top + 10;
+    const markerLabel = markerRating != null
+        ? `Current ${formatNumber(currentRating)}${markerProbability != null ? ` · ${Math.round(markerProbability * 100)}%` : ""}`
         : null;
 
-    const summary = curve
-        .filter((point) => [1000, 1500, 2000, 2500, 3000].includes(point.rating))
-        .map((point) => `${point.rating}: ${Math.round(point.probability * 100)}%`)
-        .join(", ");
+    const summary = [
+        ...curve
+            .filter((point) => [1000, 1500, 2000, 2500, 3000].includes(point.rating))
+            .map((point) => `${point.rating}: ${Math.round(point.probability * 100)}%`),
+        ...(markerRating != null && markerProbability != null
+            ? [`current ${formatNumber(currentRating)}: ${Math.round(markerProbability * 100)}%`]
+            : []),
+    ].join(", ");
 
     return (
         <svg
@@ -209,10 +242,14 @@ function SolveCurve({ curve, zones, currentRating }) {
             ))}
 
             <path className="analyticsCurveArea" d={areaPath} />
-            <path className="analyticsCurveLine" d={`M ${linePoints}`} />
+            <path
+                className="analyticsCurveLine"
+                d={`M ${linePoints}`}
+                pathLength="1"
+            />
 
             {markerRating != null ? (
-                <g>
+                <g className="analyticsCurveMarkerGroup">
                     <line
                         className="analyticsCurveMarker"
                         x1={x(markerRating)}
@@ -220,13 +257,29 @@ function SolveCurve({ curve, zones, currentRating }) {
                         y1={pad.top}
                         y2={pad.top + innerHeight}
                     />
+                    {markerProbability != null ? (
+                        <>
+                            <circle
+                                className="analyticsCurvePointHalo"
+                                cx={x(markerRating)}
+                                cy={y(markerProbability)}
+                                r="7.5"
+                            />
+                            <circle
+                                className="analyticsCurvePoint"
+                                cx={x(markerRating)}
+                                cy={y(markerProbability)}
+                                r="3.2"
+                            />
+                        </>
+                    ) : null}
                     <text
                         className="analyticsCurveMarkerLabel"
                         x={markerLabelX}
-                        y={pad.top + 10}
+                        y={markerLabelY}
                         textAnchor="middle"
                     >
-                        Current {formatNumber(currentRating)}
+                        {markerLabel}
                     </text>
                 </g>
             ) : null}
@@ -385,7 +438,94 @@ function buildMetrics({ skill, player, dataQuality, tutor }) {
     ];
 }
 
-export default function AnalyticsPanel({ analytics, provider }) {
+function AnalyticsLoading() {
+    return (
+        <section
+            className="analyticsPanel analyticsPanelLoading"
+            aria-labelledby="analytics-heading"
+            aria-busy="true"
+        >
+            <header className="analyticsHeader">
+                <h2 id="analytics-heading" className="analyticsHeading">Performance profile</h2>
+                <p className="analyticsMeta analyticsLoadingStatus" role="status">
+                    <span className="analyticsLoadingDot" aria-hidden="true" />
+                    Generating analytics from your Codeforces history…
+                </p>
+            </header>
+
+            <div className="analyticsIndeterminate" aria-hidden="true">
+                <span />
+            </div>
+
+            <div className="analyticsStats" aria-hidden="true">
+                {[0, 1, 2, 3, 4].map((index) => (
+                    <div key={index} className="analyticsStat">
+                        <span className="analyticsSkeletonLine analyticsSkeletonLabel" />
+                        <span className="analyticsSkeletonLine analyticsSkeletonValue" />
+                        <span className="analyticsSkeletonLine analyticsSkeletonHint" />
+                    </div>
+                ))}
+            </div>
+
+            <div className="analyticsBody" aria-hidden="true">
+                <section className="analyticsSection analyticsCurveSection">
+                    <span className="analyticsSkeletonLine analyticsSkeletonHeading" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonCurve" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonBar" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonBand" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonBand" />
+                </section>
+                <section className="analyticsSection">
+                    <span className="analyticsSkeletonLine analyticsSkeletonHeading" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonRow" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonRow" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonRow" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonRow analyticsSkeletonRowShort" />
+                </section>
+                <section className="analyticsSection">
+                    <span className="analyticsSkeletonLine analyticsSkeletonHeading" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonRow" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonRow" />
+                    <span className="analyticsSkeletonLine analyticsSkeletonRow analyticsSkeletonRowShort" />
+                </section>
+            </div>
+        </section>
+    );
+}
+
+function AnalyticsError({ error, onRetry }) {
+    return (
+        <section className="analyticsPanel analyticsPanelError" aria-labelledby="analytics-heading">
+            <header className="analyticsHeader">
+                <h2 id="analytics-heading" className="analyticsHeading">Performance profile</h2>
+                <p className="analyticsMeta">Analytics unavailable</p>
+            </header>
+            <div className="analyticsError" role="alert">
+                <div className="analyticsErrorCopy">
+                    <p className="analyticsErrorTitle">Could not generate analytics</p>
+                    <p className="analyticsErrorMessage">
+                        {error || "AI analysis is temporarily unavailable. Please try again in a moment."}
+                    </p>
+                </div>
+                {onRetry ? (
+                    <button type="button" className="analyticsRetry" onClick={onRetry}>
+                        Try again
+                    </button>
+                ) : null}
+            </div>
+        </section>
+    );
+}
+
+export default function AnalyticsPanel({
+    analytics,
+    provider,
+    status = "ready",
+    error,
+    onRetry,
+}) {
+    if (status === "loading") return <AnalyticsLoading />;
+    if (status === "error") return <AnalyticsError error={error} onRetry={onRetry} />;
     if (!analytics) return null;
 
     const skill = analytics.skill || {};
@@ -399,6 +539,7 @@ export default function AnalyticsPanel({ analytics, provider }) {
     const dataQuality = analytics.dataQuality || {};
     const player = analytics.player || {};
     const recommendations = analytics.recommendedProblems || [];
+    const ratingBands = analytics.ratingBands || {};
     const weakestTopics = topicSignals.weakest || [];
     const strongestTopics = topicSignals.strongest || [];
     const failureVerdicts = failures.byVerdict || [];
@@ -415,41 +556,83 @@ export default function AnalyticsPanel({ analytics, provider }) {
         ...(tutor.ratingGaps || []).slice(0, 2).map((gap) => `${formatNumber(gap.rating)} +${gap.missing}`),
     ];
 
+    const bandRows = [];
+    if (ratingBands.strongest) {
+        bandRows.push({
+            key: "strongest",
+            label: "Strongest",
+            band: ratingBands.strongest,
+        });
+    }
+    if (
+        ratingBands.weakest
+        && (!ratingBands.strongest || ratingBands.weakest.rating !== ratingBands.strongest.rating)
+    ) {
+        bandRows.push({
+            key: "weakest",
+            label: "Weakest",
+            band: ratingBands.weakest,
+        });
+    }
+
+    const momentumStats = [
+        {
+            key: "submissions30",
+            label: "Submissions · 30d",
+            raw: toNumber(momentum.submissionsLast30Days),
+            format: (value) => formatNumber(value),
+            title: "Rated submissions in the last 30 days",
+        },
+        {
+            key: "solved90",
+            label: "Solved · 90d",
+            raw: toNumber(momentum.solvedProblemsLast90Days),
+            format: (value) => formatNumber(value),
+            title: "Problems solved in the last 90 days",
+        },
+        {
+            key: "streak",
+            label: "Streak",
+            raw: toNumber(momentum.currentStreakDays),
+            format: (value) => `${formatNumber(value)}d`,
+            title: "Current daily activity streak",
+        },
+        {
+            key: "activeDays",
+            label: "Active days · 90d",
+            raw: toNumber(momentum.activeDaysLast90Days),
+            format: (value) => formatNumber(value),
+            title: "Days with at least one submission in the last 90 days",
+        },
+        {
+            key: "pace",
+            label: "Pace per week",
+            raw: toNumber(momentum.submissionsPerWeekLast90Days),
+            format: (value) => `${formatNumber(value, 1)}/wk`,
+            title: "Average submissions per week over the last 90 days",
+        },
+        {
+            key: "longestBreak",
+            label: "Longest break",
+            raw: toNumber(momentum.longestGapDays),
+            format: (value) => `${formatNumber(value)}d`,
+            title: "Longest gap between active days",
+        },
+    ]
+        .filter((stat) => stat.raw != null)
+        .map((stat) => ({
+            ...stat,
+            value: stat.format(stat.raw),
+        }));
+    const hasRecentActivity = momentumStats.some((stat) => stat.raw > 0);
+
     const daysActive = toNumber(momentum.daysSinceLastActivity);
-    const lastActiveLabel = daysActive == null
+    const lastActiveLabel = !hasRecentActivity || daysActive == null
         ? "no recent activity"
         : daysActive < 1
             ? "active today"
             : `last active ${formatNumber(daysActive, 1)} ${daysActive === 1 ? "day" : "days"} ago`;
-
     const hasFailures = (toNumber(failures.failedSubmissions) ?? 0) > 0;
-    const momentumLine1 = [
-        momentum.submissionsLast30Days != null
-            ? `${formatNumber(momentum.submissionsLast30Days)} submissions in 30 days`
-            : null,
-        momentum.solvedProblemsLast90Days != null
-            ? `${formatNumber(momentum.solvedProblemsLast90Days)} solved in 90 days`
-            : null,
-    ].filter(Boolean).join(" · ");
-    const momentumLine2 = [
-        momentum.currentStreakDays != null
-            ? `${formatNumber(momentum.currentStreakDays)}-day streak`
-            : null,
-        momentum.activeDaysLast90Days != null
-            ? `${formatNumber(momentum.activeDaysLast90Days)} active days in 90 days`
-            : null,
-    ].filter(Boolean).join(" · ");
-    const momentumLine3 = [
-        momentum.submissionsPerWeekLast90Days != null
-            ? `${formatNumber(momentum.submissionsPerWeekLast90Days, 1)} submissions per week`
-            : null,
-        momentum.longestGapDays != null
-            ? `longest break ${formatNumber(momentum.longestGapDays)} days`
-            : null,
-    ].filter(Boolean).join(" · ");
-    const hasRecentActivity = Boolean(
-        momentumLine1 || momentumLine2 || momentumLine3 || daysActive != null
-    );
     const hasTutorData = (toNumber(tutor.tutorSolvedProblems) ?? 0) > 0;
     const metaParts = [
         `Based on ${formatNumber(dataQuality.submissions)} rated submissions`,
@@ -516,6 +699,42 @@ export default function AnalyticsPanel({ analytics, provider }) {
                                     last 30 days {formatSigned(history.deltaLast30Days)}
                                 </p>
                             ) : null}
+                            {bandRows.length ? (
+                                <div className="analyticsSubsection analyticsBandSection">
+                                    <div className="analyticsSectionHead">
+                                        <h3 className="analyticsLabel">Rating bands</h3>
+                                        <span className="analyticsSectionMeta">
+                                            {formatNumber(ratingBands.activeBands)} active bands
+                                        </span>
+                                    </div>
+                                    <div className="analyticsBandList">
+                                        {bandRows.map((row) => {
+                                            const { band } = row;
+                                            const rating = toNumber(band.rating);
+                                            const range = rating != null
+                                                ? `${rating}–${rating + 99}`
+                                                : "—";
+                                            return (
+                                                <div
+                                                    key={row.key}
+                                                    className={`analyticsBandRow analyticsBandRow${row.key === "weakest" ? "Weak" : "Strong"}`}
+                                                    title={`${row.label} rating band: ${formatNumber(band.solved)} solved out of ${formatNumber(band.attempted)} attempted (${formatPercent(band.solveRate)} solve rate)`}
+                                                >
+                                                    <span className="analyticsBandMain">
+                                                        <strong className="analyticsBandRange">{range}</strong>
+                                                        <em className="analyticsBandMeta">
+                                                            {row.label} · {formatNumber(band.solved)}/{formatNumber(band.attempted)} solved
+                                                        </em>
+                                                    </span>
+                                                    <span className="analyticsBandRate">
+                                                        {formatPercent(band.solveRate)}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            ) : null}
                         </>
                     ) : (
                         <p className="analyticsEmptyState">
@@ -532,21 +751,24 @@ export default function AnalyticsPanel({ analytics, provider }) {
 
                     {failureVerdicts.length ? (
                         <ul className="analyticsFailureList">
-                            {failureVerdicts.slice(0, 4).map((entry) => {
-                                const share = (entry.count / maxFailureCount) * 100;
+                            {failureVerdicts.slice(0, 4).map((entry, index) => {
+                                const barWidth = (entry.count / maxFailureCount) * 100;
+                                const label = VERDICT_LABELS[entry.verdict] || titleCase(entry.verdict);
+                                const title = [
+                                    `${formatNumber(entry.count)} ${label} failures`,
+                                    entry.share != null ? `${formatPercent(entry.share)} of all submissions` : null,
+                                ].filter(Boolean).join(" · ");
                                 return (
                                     <li
                                         key={entry.verdict}
                                         className="analyticsFailureRow"
-                                        title={`${entry.count} ${VERDICT_LABELS[entry.verdict] || titleCase(entry.verdict)} failures`}
+                                        title={title}
                                     >
-                                        <span className="analyticsFailureName">
-                                            {VERDICT_LABELS[entry.verdict] || titleCase(entry.verdict)}
-                                        </span>
+                                        <span className="analyticsFailureName">{label}</span>
                                         <span className="analyticsFailureTrack">
                                             <span
-                                                className="analyticsFailureFill"
-                                                style={{ width: `${Math.max(4, share)}%` }}
+                                                className={`analyticsFailureFill${index === 0 ? " analyticsFailureFillPrimary" : ""}`}
+                                                style={{ width: `${Math.max(4, barWidth)}%` }}
                                             />
                                         </span>
                                         <span className="analyticsFailureValue">{formatNumber(entry.count)}</span>
@@ -572,11 +794,18 @@ export default function AnalyticsPanel({ analytics, provider }) {
                             <span className="analyticsSectionMeta">{lastActiveLabel}</span>
                         </div>
                         {hasRecentActivity ? (
-                            <>
-                                {momentumLine1 ? <p className="analyticsLine">{momentumLine1}</p> : null}
-                                {momentumLine2 ? <p className="analyticsLine">{momentumLine2}</p> : null}
-                                {momentumLine3 ? <p className="analyticsLine">{momentumLine3}</p> : null}
-                            </>
+                            <div className="analyticsMomentumGrid">
+                                {momentumStats.map((stat) => (
+                                    <div
+                                        key={stat.key}
+                                        className="analyticsMomentumItem"
+                                        title={stat.title}
+                                    >
+                                        <span className="analyticsMomentumLabel">{stat.label}</span>
+                                        <strong className="analyticsMomentumValue">{stat.value}</strong>
+                                    </div>
+                                ))}
+                            </div>
                         ) : (
                             <p className="analyticsLine">No rated activity recorded in the last 90 days.</p>
                         )}
@@ -604,7 +833,15 @@ export default function AnalyticsPanel({ analytics, provider }) {
                                                 className="analyticsTopicRow"
                                                 title={`${formatNumber(topic.attempted)} attempted, ${formatNumber(topic.solved)} solved, ${formatPercent(topic.solveRate)} solve rate`}
                                             >
-                                                <span className="analyticsTopicName">{formatTopic(topic.topic)}</span>
+                                                <span className="analyticsTopicMain">
+                                                    <span className="analyticsTopicName">
+                                                        {formatTopic(topic.topic)}
+                                                    </span>
+                                                    <span className="analyticsTopicMeta">
+                                                        {formatNumber(topic.attempted)} attempted ·{" "}
+                                                        {formatPercent(topic.solveRate)} solve rate
+                                                    </span>
+                                                </span>
                                                 <span className="analyticsTopicNums">
                                                     <strong>{formatNumber(topic.ability)}</strong>
                                                     {weakness != null ? (
@@ -722,7 +959,11 @@ export default function AnalyticsPanel({ analytics, provider }) {
                                             {formatTopic(problem.topic || "mixed")} ·{" "}
                                             {formatPercent(probability)} chance to solve
                                         </em>
+                                        {problem.reason ? (
+                                            <span className="analyticsNextReason">{problem.reason}</span>
+                                        ) : null}
                                     </span>
+                                    <span className="analyticsNextArrow" aria-hidden="true">↗</span>
                                 </a>
                             );
                         })}

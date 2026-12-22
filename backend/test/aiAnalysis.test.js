@@ -188,6 +188,7 @@ test("Groq success does not call Gemini", async (t) => {
         calls.push(url);
         const body = JSON.parse(options.body);
         assert.equal(body.model, "openai/gpt-oss-120b");
+        assert.equal(body.reasoning_effort, "low");
         return {
             ok: true,
             status: 200,
@@ -279,6 +280,53 @@ test("a transient provider 503 is retried once before failing over", async (t) =
                 ok: false,
                 status: 503,
                 text: async () => "This model is currently experiencing high demand.",
+            };
+        }
+        return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({
+                choices: [{ message: { content: JSON.stringify(modelJson) } }],
+            }),
+        };
+    };
+
+    const result = await generateAnalysis({
+        prompt: "Return JSON.",
+        normalise: ratedAI.normaliseRatingAnalysis,
+    });
+
+    assert.equal(result.provider, "groq");
+    assert.equal(calls.length, 2);
+});
+
+test("a Groq 429 honours the retry-after window before retrying", async (t) => {
+    const originalFetch = global.fetch;
+    t.after(() => {
+        global.fetch = originalFetch;
+        delete process.env.GROQ_API_KEY;
+        delete process.env.AI_PROVIDER_ORDER;
+    });
+
+    process.env.GROQ_API_KEY = "test-groq-key";
+    process.env.AI_PROVIDER_ORDER = "groq";
+
+    const calls = [];
+    const modelJson = {
+        overall: "alice, your problem-solving data has been compiled.",
+        items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
+    };
+
+    global.fetch = async (url) => {
+        calls.push(url);
+        if (calls.length === 1) {
+            return {
+                ok: false,
+                status: 429,
+                headers: { get: (name) => (name === "retry-after" ? "0" : null) },
+                text: async () => JSON.stringify({
+                    error: { message: "Rate limit reached. Please try again in 0s." },
+                }),
             };
         }
         return {

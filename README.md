@@ -45,8 +45,9 @@ CodeForge then:
 2. Builds a **computed player model**: solve outcomes, first-try solves, attempt counts, near misses, contest-vs-practice performance, failure modes, momentum, and a 1PL skill estimate.
 3. Builds a practice list from problems in **your tutor's history that you have not solved**, ranked by predicted solve probability, topic gap, and tutor effort.
 4. Groups that list either by **problem rating** (EPSILON) or by **topic/tag** (DELTA), with the best recommendations first.
-5. Sends the computed evidence pack to an **AI provider chain** (**Groq** first, **Gemini** as fallback), which writes an overall assessment and a per-rating or per-topic analysis.
-6. Shows the result as a wide, theme-aware dashboard with a rating/topic selector, progress indicator, written advice, a clustered problem grid, and a top-users side rail.
+5. Returns the practice sheet immediately so the dashboard opens without waiting for AI.
+6. In the background, sends the computed evidence pack to an **AI provider chain** (**Groq** first, **Gemini** as fallback), which writes an overall assessment and a per-rating or per-topic analysis. The dashboard shows a loading state while this runs, an error with retry if it fails, and the finished analytics/advice when it succeeds.
+7. Shows the result as a wide, theme-aware dashboard with a rating/topic selector, progress indicator, written advice, a clustered problem grid, and a top-users side rail.
 
 ### The problem it solves
 
@@ -88,7 +89,8 @@ The landing page presents two modes. Both use the same user/tutor comparison, bu
 | Selector shows | Only ratings that have problems | Only topics that have problems |
 | Advice shown | One analysis block per selected rating | One analysis block per selected topic |
 | Route | `/epsilon` | `/delta` |
-| Backend endpoint | `/ratedQuestions/:user/:tutor` | `/topicWiseCF/:user/:tutor` |
+| Sheet endpoint | `/ratedQuestions/:user/:tutor` | `/topicWiseCF/:user/:tutor` |
+| Analysis endpoint | `/ratedQuestions/:user/:tutor/analysis` | `/topicWiseCF/:user/:tutor/analysis` |
 | Usage counter | `epsilon_count` | `delta_count` |
 
 A useful way to think about it:
@@ -190,6 +192,12 @@ In other words, it is a rough measure of **how much of the tutor's solved set th
 - **EPSILON:** shows the AI analysis for the currently selected rating.
 - **DELTA:** shows the AI analysis for the currently selected topic.
 
+The sheet opens as soon as the practice-sheet request finishes. The AI analysis and analytics are requested separately from the companion `/analysis` endpoint:
+
+- While that request is running, the profile overview, analytics panel, and advice box show a subtle loading state (skeletons and an indeterminate progress bar).
+- If every configured AI provider fails, those sections show the error message and a **Try again** button; the practice problem grid remains usable.
+- When the analysis succeeds, the overview, analytics panel, and advice update in place.
+
 The analysis is stored in `parsed[1]` and indexed by rating or topic. Changes are announced politely to assistive technology.
 
 #### Problem grid
@@ -268,13 +276,18 @@ sequenceDiagram
     BE->>BE: Build problem states + 1PL skill model
     BE->>BE: Build topic/rating profiles + failure modes
     BE->>BE: Rank tutor problems not solved by user
+    BE->>BE: Cache prepared evidence context (short TTL)
+    BE-->>FE: Practice sheet + sheetId (analysisPending: true)
+    FE->>FE: Store sheet in React context
+    FE-->>U: Open dashboard immediately with loading analytics
+    FE->>BE: GET /ratedQuestions/:user/:tutor/analysis<br/>or /topicWiseCF/:user/:tutor/analysis
+    BE->>BE: Read cached evidence context
     BE->>AI: Prompt with computed evidence pack
     AI-->>BE: Two-part JSON analysis
     Note over AI: Groq is tried first;<br/>Gemini is the fallback.<br/>No fabricated analysis.
     BE->>DB: Increment epsilon_count / delta_count
-    BE-->>FE: Analysis + practice sheet
-    FE->>FE: Store result in React context
-    FE-->>U: Dashboard, advice, and problem links
+    BE-->>FE: Analysis + analytics + recommendations
+    FE-->>U: Replace loading state with analytics and advice
 ```
 
 ### Step-by-step
@@ -287,10 +300,11 @@ sequenceDiagram
 6. **Build the player model.** Every encountered problem becomes a solve/fail outcome. The engine fits a 1PL logistic model, builds rating/topic profiles, separates early-idea failures from late-stage and contest-pressure failures, and measures momentum.
 7. **Analyse the tutor's history.** The backend builds a set of problems the tutor has attempted or solved, excluding problems the user has already solved, and ranks the best next problems.
 8. **Compute the practice sheet.** Problems are grouped by rating (EPSILON) or tag (DELTA), with the tutor's acceptance rate and submission link. The highest-ranked recommendations appear first.
-9. **Generate the narrative.** The computed evidence pack is sent to Groq first. If Groq is not configured, errors, or returns invalid JSON, the same prompt is sent to Gemini. If every configured provider fails, the request returns an AI-unavailable error instead of fabricated analysis.
-10. **Increment a usage counter.** MongoDB collections `epsilon_count` and `delta_count` track how many analyses have been generated.
-11. **Return JSON.** The frontend stores it in context and renders the dashboard.
-12. **Interact.** The user switches rating/topic buttons; the advice and problem grid update instantly from the already-loaded data.
+9. **Return the sheet immediately.** The base endpoint responds with the practice data, a `sheetId`, and `analysisPending: true`, and caches the prepared evidence context server-side for a short time. The frontend stores the sheet in context and opens the dashboard right away.
+10. **Generate the narrative in the background.** The sheet page requests the companion `/analysis` endpoint. The backend reads the cached context and sends the evidence pack to Groq first. If Groq is not configured, errors, or returns invalid JSON, the same prompt is sent to Gemini. If every configured provider fails, the analysis endpoint returns an AI-unavailable error instead of fabricated analysis, and the page shows an error with a retry action.
+11. **Increment a usage counter.** MongoDB collections `epsilon_count` and `delta_count` track how many analyses have been generated successfully.
+12. **Render analysis.** When the analysis response arrives, the overview, analytics panel, and advice update in place. The practice problem grid was already usable while it loaded.
+13. **Interact.** The user switches rating/topic buttons; the advice and problem grid update instantly from the already-loaded data.
 
 ### 4.1 A concrete example
 
@@ -468,7 +482,7 @@ The engine builds:
 - **Rating history** — current/peak rating, recent deltas, volatility, trend, and recent contests.
 - **Tutor comparison** — coverage, new problems, previously failed problems, never-attempted problems, rating/topic gaps, and a ranked list of recommended next problems with a predicted solve probability and a reason.
 
-The recommended problems are also returned in the API response as `recommendedProblems`, and the per-rating and per-topic problem buckets are ordered so the highest-ranked recommendations appear first. A compact UI-ready summary is returned as `analytics` and rendered in the frontend analytics panel: ability and confidence, solve-probability curve, comfort/stretch/danger zones, recent form, contest-vs-practice gap, failure mix, topic signals, momentum, tutor coverage, rating history, and ranked recommendations.
+The recommended problems are also returned in the analysis API response as `recommendedProblems`, and the per-rating and per-topic problem buckets are ordered so the highest-ranked recommendations appear first. A compact UI-ready summary is returned as `analytics` from the companion analysis endpoint and rendered in the frontend analytics panel: ability and confidence, solve-probability curve, comfort/stretch/danger zones, recent form, contest-vs-practice gap, failure mix, topic signals, momentum, tutor coverage, rating history, and ranked recommendations. The prepared context is cached briefly in memory by `backend/services/analysisCache.js` so the base sheet endpoint can respond without waiting for AI and the analysis endpoint does not repeat Codeforces processing on the normal path.
 
 ### 5.9 AI-generated analysis
 
@@ -511,15 +525,15 @@ For DELTA, each item uses a `topic` key instead of `rating`. The service strips 
 [1] Per-rating or per-topic analysis (array of objects)
 ```
 
-Both providers are called with JSON output mode enabled (`response_format` for Groq, `responseMimeType` for Gemini) to reduce malformed responses. Groq requests use the GPT-OSS reasoning controls (`reasoning_effort: medium` by default, reasoning hidden from the response) and a 4,096-token completion budget. Medium is deliberate: on the on-demand 8k-token-per-minute tier, `high` reasoning can exhaust the completion budget on a full 28-band report before valid JSON is emitted. The completion budget is also part of Groq's TPM check, so keeping it at 4,096 leaves room for the ~3.5k-token evidence prompt. If Groq still rejects the JSON, the provider layer retries once with `low` reasoning and without `response_format` before falling back to Gemini. Transient HTTP errors (`429`, `500`, `502`, `503`, `504`) and network failures also get one automatic retry after one second; timeouts and client errors do not retry. The route responses also include an `aiProvider` field (`"groq"` or `"gemini"`) so the active provider is visible while debugging.
+Both providers are called with JSON output mode enabled (`response_format` for Groq, `responseMimeType` for Gemini) to reduce malformed responses. Groq requests use the GPT-OSS reasoning controls (`reasoning_effort: low` by default, reasoning hidden from the response) and a 4,096-token completion budget. Low is deliberate: on the on-demand 8k-token-per-minute tier, the completion budget is part of the TPM check, and `medium` reasoning can exhaust the completion budget on a full 28-band report before valid JSON is emitted (Groq returns `json_validate_failed`). Keeping the prompt near 3.9k tokens and reasoning low leaves room for the full report. If Groq still rejects the JSON, the provider layer retries once with `low` reasoning and without `response_format` before falling back to Gemini. Transient HTTP errors (`429`, `500`, `502`, `503`, `504`) and network failures also get one automatic retry; `429` responses honour Groq's `retry-after` window (up to 30 seconds) so a second analysis within the same rate-limit minute can still succeed, while other transient errors retry after one second. Timeouts and client errors do not retry. Each provider request times out after 30 seconds, and the frontend aborts the analysis request after 80 seconds so the UI always reaches an error state instead of loading forever. The route responses also include an `aiProvider` field (`"groq"` or `"gemini"`) so the active provider is visible while debugging.
 
 ### 5.10 Provider failover and data-absence notes
 
-There is **no rule-based or hard-coded analysis fallback**. For each request:
+There is **no rule-based or hard-coded analysis fallback**. For each `/analysis` request:
 
 1. Groq is tried first when `GROQ_API_KEY` is configured.
 2. If Groq is missing, fails, times out, or returns invalid/unusable JSON, Gemini is tried with the same prompt.
-3. If every configured provider fails, the API returns `type: 4` with HTTP `502`, or HTTP `503` when no provider key is configured. The frontend shows the error message from the response.
+3. If every configured provider fails, the analysis endpoint returns `type: 4` with HTTP `502`, or HTTP `503` when no provider key is configured. The sheet page shows the error message from the response with a retry action while the practice problem grid remains available.
 
 The AI is required to cover every analysed rating (`800`–`3500`, 28 entries) or every topic (20 entries). After parsing, the backend maps the model's items back onto that fixed order.
 
@@ -562,8 +576,11 @@ No per-user analysis is saved. The counters are the only writes to MongoDB in th
 | A problem has multiple tags | It appears in every matching DELTA topic |
 | A problem is unrated | It is skipped entirely |
 | The Codeforces API is down or rate-limits the server | The request fails with a generic error response |
-| Groq or Gemini returns malformed JSON | That provider is treated as failed; the other provider is tried. If both fail, the API returns `type: 4` |
-| No AI provider key is configured | The API returns HTTP `503` with a configuration error message |
+| Groq or Gemini returns malformed JSON | That provider is treated as failed; the other provider is tried. If both fail, the analysis endpoint returns `type: 4` |
+| No AI provider key is configured | The analysis endpoint returns HTTP `503` with a configuration error message |
+| AI analysis fails while the sheet is open | The sheet stays usable; overview, analytics, and advice show an error with a **Try again** action |
+| The sheet page remounts while analysis is loading | The frontend deduplicates the companion request by endpoint + `sheetId`, so React StrictMode does not send duplicate AI requests |
+| The analysis cache entry expires before `/analysis` is called | The analysis endpoint recomputes the prepared sheet context from Codeforces before calling AI |
 | The analysis page is refreshed | React context is cleared and the user is redirected to the details form |
 | More than 5 requests are made in a minute | The API returns HTTP `429` |
 
@@ -595,7 +612,7 @@ Health/landing endpoint.
 
 ### `GET /ratedQuestions/:user/:tutor`
 
-Generates the **EPSILON** (rating-wise) report.
+Returns the **EPSILON** (rating-wise) practice sheet immediately, without waiting for AI. This is the fast base request that lets the dashboard open right away.
 
 **Path parameters:**
 
@@ -609,18 +626,12 @@ Generates the **EPSILON** (rating-wise) report.
 ```jsonc
 {
   "type": 1,
+  "status": "sheet",
+  "sheetId": "f0d9d7f4-6b9e-4d4a-9f0f-4a3f1d7c2b11",
   "user": "alice",
+  "tutor": "bob",
+  "analysisPending": true,
   "avatar": "https://userpic.codeforces.org/...",
-  "aiProvider": "groq",
-  "parsed": [
-    "alice, your problem-solving data has been compiled...",
-    [
-      {
-        "rating": 800,
-        "analysis": "1. The dominant verdict at this rating is WRONG_ANSWER..."
-      }
-    ]
-  ],
   "userCompleted": 42,
   "total": 120,
   "ratedArray": [
@@ -635,7 +646,57 @@ Generates the **EPSILON** (rating-wise) report.
         "acceptanceRate": "87.5%"
       }
     ]
+  ]
+}
+```
+
+**Notes:**
+
+- `sheetId` identifies this generated sheet and is used by the frontend to deduplicate the companion analysis request.
+- `analysisPending: true` tells the client to request `/ratedQuestions/:user/:tutor/analysis`.
+- The backend caches the prepared evidence context in memory for 15 minutes (max 200 entries) so the analysis request does not repeat Codeforces processing on the normal path.
+- `ratedArray[r]` contains problems with rating `r * 100`. Each bucket is already sorted so the highest-ranked `recommendedProblems` appear first.
+- `solution` is a Codeforces submission ID, or the string `"NA"` if no accepted submission was found.
+- `acceptanceRate` is a string including the `%` sign.
+
+### `GET /ratedQuestions/:user/:tutor/analysis`
+
+Generates the **EPSILON** overview, per-rating analysis, analytics summary, and ranked recommendations. This request waits on the AI provider chain.
+
+**Path parameters:** same as above.
+
+**Success response:**
+
+```jsonc
+{
+  "type": 1,
+  "status": "analysis",
+  "sheetId": "f0d9d7f4-6b9e-4d4a-9f0f-4a3f1d7c2b11",
+  "aiProvider": "groq",
+  "parsed": [
+    "alice, your problem-solving data has been compiled...",
+    [
+      {
+        "rating": 800,
+        "analysis": "1. The dominant verdict at this rating is WRONG_ANSWER..."
+      }
+    ]
   ],
+  "analytics": {
+    "version": "skill-v1",
+    "generatedAt": "2026-01-01T00:00:00.000Z",
+    "player": {},
+    "skill": {},
+    "momentum": {},
+    "failureModes": {},
+    "topicSignals": {},
+    "ratingBands": {},
+    "tutor": {},
+    "ratingHistory": {},
+    "language": {},
+    "recommendedProblems": [],
+    "dataQuality": {}
+  },
   "recommendedProblems": [
     {
       "contestId": 1234,
@@ -663,15 +724,14 @@ Generates the **EPSILON** (rating-wise) report.
 - `parsed[0]` is the overall assessment.
 - `parsed[1][0]` is the analysis for 800, `parsed[1][1]` for 900, and so on through 3500.
 - `aiProvider` is `"groq"` or `"gemini"` and identifies which provider produced the analysis.
-- `ratedArray[r]` contains problems with rating `r * 100`. Each bucket is sorted so the highest-ranked `recommendedProblems` appear first.
 - `recommendedProblems` is the ranked list produced by the evidence engine. It contains the predicted solve probability, tutor effort, global solve count, and a short reason for each recommendation.
 - `analytics` is the compact, UI-ready summary of the evidence engine used by the frontend analytics panel. It contains `player`, `skill`, `momentum`, `failureModes`, `topicSignals`, `ratingBands`, `tutor`, `ratingHistory`, `language`, `recommendedProblems`, and `dataQuality`. It is `null` only if evidence computation failed.
-- `solution` is a Codeforces submission ID, or the string `"NA"` if no accepted submission was found.
-- `acceptanceRate` is a string including the `%` sign.
+- If the prepared context is missing or expired, this endpoint recomputes it before calling AI.
+- If every configured AI provider fails, this endpoint returns HTTP `502` (`type: 4`) or HTTP `503` when no provider key is configured.
 
 ### `GET /topicWiseCF/:user/:tutor`
 
-Generates the **DELTA** (topic-wise) report.
+Returns the **DELTA** (topic-wise) practice sheet immediately, without waiting for AI.
 
 **Path parameters:** same as above.
 
@@ -680,18 +740,12 @@ Generates the **DELTA** (topic-wise) report.
 ```jsonc
 {
   "type": 1,
+  "status": "sheet",
+  "sheetId": "7a5c2f80-3e9d-41c1-9b52-0b0f7a4b6e21",
   "user": "alice",
+  "tutor": "bob",
+  "analysisPending": true,
   "avatar": "https://userpic.codeforces.org/...",
-  "aiProvider": "gemini",
-  "parsed": [
-    "alice, here is a structured evaluation...",
-    [
-      {
-        "topic": "implementation",
-        "analysis": "1. The dominant verdict in this topic is WRONG_ANSWER..."
-      }
-    ]
-  ],
   "userCompleted": 42,
   "total": 120,
   "questionArray": [
@@ -707,7 +761,52 @@ Generates the **DELTA** (topic-wise) report.
         "acceptanceRate": "66.67%"
       }
     ]
+  ]
+}
+```
+
+**Notes:**
+
+- `questionArray[i]` contains problems for topic `i`. Each bucket is already sorted so the highest-ranked `recommendedProblems` appear first.
+- A problem can appear in multiple topic arrays if it has multiple tags.
+
+### `GET /topicWiseCF/:user/:tutor/analysis`
+
+Generates the **DELTA** overview, per-topic analysis, analytics summary, and ranked recommendations.
+
+**Path parameters:** same as above.
+
+**Success response:**
+
+```jsonc
+{
+  "type": 1,
+  "status": "analysis",
+  "sheetId": "7a5c2f80-3e9d-41c1-9b52-0b0f7a4b6e21",
+  "aiProvider": "gemini",
+  "parsed": [
+    "alice, here is a structured evaluation...",
+    [
+      {
+        "topic": "implementation",
+        "analysis": "1. The dominant verdict in this topic is WRONG_ANSWER..."
+      }
+    ]
   ],
+  "analytics": {
+    "version": "skill-v1",
+    "player": {},
+    "skill": {},
+    "momentum": {},
+    "failureModes": {},
+    "topicSignals": {},
+    "ratingBands": {},
+    "tutor": {},
+    "ratingHistory": {},
+    "language": {},
+    "recommendedProblems": [],
+    "dataQuality": {}
+  },
   "recommendedProblems": [
     {
       "contestId": 1234,
@@ -727,10 +826,8 @@ Generates the **DELTA** (topic-wise) report.
 **Notes:**
 
 - `parsed[1]` is index-aligned with the 20-topic list.
-- `questionArray[i]` contains problems for topic `i`. Each bucket is sorted so the highest-ranked `recommendedProblems` appear first.
-- A problem can appear in multiple topic arrays if it has multiple tags.
-- `recommendedProblems` has the same shape as in the EPSILON response.
-- `analytics` has the same shape as in the EPSILON response.
+- `recommendedProblems` has the same shape as in the EPSILON analysis response.
+- `analytics` has the same shape as in the EPSILON analysis response.
 
 ### Error responses
 
@@ -955,15 +1052,17 @@ codeforge/
 │   │   └── analysis.js             # Shared verdict list, topic list, rating bounds
 │   ├── services/
 │   │   ├── aiAnalysis.js           # Groq → Gemini failover, JSON extraction, errors
+│   │   ├── analysisCache.js        # Short-lived in-memory cache for prepared sheet context
 │   │   ├── analysisEngine.js       # 1PL skill model, topic/rating profiles, recommendations
-│   │   └── codeforcesData.js       # user.rating + problemset.problems caches
+│   │   ├── codeforcesData.js       # user.rating + problemset.problems caches
+│   │   └── evidenceFormat.js       # Compact evidence formatting for prompts
 │   ├── test/
 │   │   ├── aiAnalysis.test.js      # Aggregation, normalisation, provider failover
 │   │   └── analysisEngine.test.js  # Outcomes, logistic fit, evidence contract, prompts
 │   └── routes/
-│       ├── ratedQuestions.js       # EPSILON route + rating statistics engine
+│       ├── ratedQuestions.js       # EPSILON sheet + /analysis routes + rating stats
 │       ├── ratedQuestionsAI.js     # Rating prompt + response normalisation
-│       ├── topicWiseCF.js          # DELTA route + topic statistics engine
+│       ├── topicWiseCF.js          # DELTA sheet + /analysis routes + topic stats
 │       ├── topicWiseAI.js          # Topic prompt + response normalisation
 │       └── topicWiseLC.js          # Empty placeholder; not mounted
 │
@@ -983,8 +1082,8 @@ codeforge/
 │       ├── App.jsx                 # Routes: /, /enterDetails, /epsilon, /delta
 │       ├── pages/
 │       │   ├── landingPage.jsx     # Hero + navbar
-│       │   ├── info.jsx            # Handle form + API call
-│       │   └── sheet.jsx           # Dashboard shell
+│       │   ├── info.jsx            # Handle form + base sheet API call
+│       │   └── sheet.jsx           # Dashboard shell + companion analysis request
 │       ├── components/
 │       │   ├── navbar.jsx          # Responsive navigation
 │       │   ├── themeToggle.jsx     # Dark/light switch
@@ -1148,8 +1247,8 @@ The production output is written to `frontend/dist`.
 | `AI_PROVIDER_ORDER` | Backend | Optional | Comma-separated provider order; defaults to `groq,gemini` |
 | `GROQ_MODEL` | Backend | Optional | Groq model ID; defaults to `openai/gpt-oss-120b` |
 | `GEMINI_MODEL` | Backend | Optional | Gemini model ID; defaults to `gemini-3.8-flash` |
-| `AI_TIMEOUT_MS` | Backend | Optional | Per-provider request timeout; defaults to `180000` (3 minutes) because Gemini thinking can take over a minute |
-| `GROQ_REASONING_EFFORT` | Backend | Optional | GPT-OSS reasoning effort: `low`, `medium`, or `high`; defaults to `medium` |
+| `AI_TIMEOUT_MS` | Backend | Optional | Per-provider request timeout; defaults to `30000` (30 seconds) |
+| `GROQ_REASONING_EFFORT` | Backend | Optional | GPT-OSS reasoning effort: `low`, `medium`, or `high`; defaults to `low` so the 4,096-token completion budget fits the 8k TPM limit |
 | `GROQ_MAX_COMPLETION_TOKENS` | Backend | Optional | Groq completion budget; defaults to `4096`, sized so prompt + budget fits the on-demand 8k TPM limit |
 | `GEMINI_MAX_OUTPUT_TOKENS` | Backend | Optional | Gemini output budget; defaults to `16384` |
 | `SKILL_RECENCY_HALF_LIFE_DAYS` | Backend | Optional | Half-life for recency-weighted skill fitting; defaults to `180` |
@@ -1165,23 +1264,30 @@ Local environment templates are provided at `backend/.env.example` and `frontend
 
 ### Performance characteristics
 
-Each analysis request performs:
+A sheet generation now uses two requests:
+
+**Base sheet request** (`GET /ratedQuestions/:user/:tutor` or `/topicWiseCF/:user/:tutor`):
 
 - 1 Codeforces `user.info` request (both handles).
 - 2 Codeforces `user.status` requests (one per handle).
 - 1 Codeforces `user.rating` request for the analysed user (cached 10 minutes).
 - 1 Codeforces `problemset.problems` request behind a 6-hour cache.
+- One in-memory evidence build: problem states, a logistic skill fit, topic/rating profiles, and recommendation ranking.
+- Stores the prepared context in the short-lived analysis cache and returns the practice sheet immediately.
+
+**Companion analysis request** (`GET .../analysis`):
+
+- Reads the prepared context from the 15-minute in-memory cache (recomputing only if the entry is missing or expired).
 - 1 Groq generation request; if Groq fails, 1 Gemini generation request as fallback.
 - 1 MongoDB counter update.
-- One in-memory evidence build per request: problem states, a logistic skill fit, topic/rating profiles, and recommendation ranking.
 
-Submission histories and the generated analysis are **not cached**. Repeated requests re-download both full histories and re-run the AI generation. The metadata caches keep `problemset.problems` (a large payload) and `user.rating` from being fetched on every request.
+The generated analysis is **not persisted**. The frontend keeps the analysis request deduplicated for the current sheet in the browser session, and the server keeps the prepared sheet context for 15 minutes (max 200 entries) so the usual base → analysis pair only fetches Codeforces data and builds evidence once. The metadata caches keep `problemset.problems` (a large payload) and `user.rating` from being refetched within their TTLs.
 
 The Codeforces submission request asks for `count=1000000000`, so the response can be large for very active users. The evidence engine caps each logistic fit at `SKILL_MAX_STATES_PER_FIT` states (4000 by default).
 
 ### Rate limiting
 
-The global limit is 5 requests per minute per IP. Since one analysis is one request, a user can generate roughly five reports per minute before receiving `429` responses.
+The global limit is 5 requests per minute per IP. One sheet generation uses two requests (base sheet + analysis), so under normal use a user can generate two complete sheets per minute before the next request is limited.
 
 ### Privacy
 

@@ -1,6 +1,9 @@
 import "../componentsCSS/card1.css"
 
-export default function Card1({content , avatar , user , label}){
+export default function Card1({content , avatar , user , label , status = "ready"}){
+    const isLoading = status === "loading";
+    const isError = status === "error";
+
     return(
         <section className="card1" aria-labelledby="welcome-heading">
             {avatar && (
@@ -18,9 +21,24 @@ export default function Card1({content , avatar , user , label}){
                     <h2 id="welcome-heading" className="card1Name">{user}</h2>
                 </div>
             </div>
-            <div className="card1Summary">
+            <div className="card1Summary" aria-busy={isLoading}>
                 <p className="card1SummaryLabel">Overview</p>
-                <p className="card1Message">{content}</p>
+                {isLoading ? (
+                    <div className="card1Skeleton" role="status" aria-label="Generating overview">
+                        <span className="card1SkeletonLine" />
+                        <span className="card1SkeletonLine" />
+                        <span className="card1SkeletonLine" />
+                        <span className="visually-hidden">Generating your overview…</span>
+                    </div>
+                ) : isError ? (
+                    <p className="card1Message card1MessageMuted">
+                        The overview could not be generated right now. Try generating the analysis again below.
+                    </p>
+                ) : (
+                    <p className="card1Message">
+                        {content || "No overview is available for this sheet yet."}
+                    </p>
+                )}
             </div>
         </section>
     )

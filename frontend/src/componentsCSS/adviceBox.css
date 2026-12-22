@@ -4,6 +4,14 @@
     gap: 14px;
 }
 
+.adviceHeader{
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+}
+
 .adviceHeading{
     display: flex;
     align-items: center;
@@ -25,6 +33,13 @@
     box-shadow: 0 0 8px rgba(var(--red-rgb), 0.6);
 }
 
+.adviceStatus{
+    font-family: "DM Sans", sans-serif;
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--text-3);
+}
+
 .adviceContent{
     max-width: 82ch;
     white-space: pre-wrap;
@@ -34,6 +49,101 @@
     line-height: 1.72;
     color: var(--text-2);
     animation: contentSwap 0.35s ease-out;
+}
+
+.adviceSkeleton{
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    width: 100%;
+    max-width: 82ch;
+    padding-top: 2px;
+}
+
+.adviceSkeletonLine{
+    display: block;
+    height: 10px;
+    border-radius: 3px;
+    background: linear-gradient(
+        90deg,
+        var(--line-soft) 25%,
+        var(--line-strong) 45%,
+        var(--line-soft) 65%
+    );
+    background-size: 200% 100%;
+    animation: adviceSkeletonShimmer 1.6s ease-in-out infinite;
+}
+
+.adviceSkeletonLine:nth-child(1){
+    width: 100%;
+}
+
+.adviceSkeletonLine:nth-child(2){
+    width: 94%;
+}
+
+.adviceSkeletonLine:nth-child(3){
+    width: 98%;
+}
+
+.adviceSkeletonLineShort{
+    width: 58%;
+}
+
+.adviceError{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    padding: 14px 16px;
+    border-left: 2px solid var(--red);
+    border-radius: 0 8px 8px 0;
+    background-color: rgba(var(--red-rgb), 0.045);
+    animation: contentSwap 0.35s ease-out;
+}
+
+.adviceErrorMessage{
+    max-width: 72ch;
+    font-family: "DM Sans", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+}
+
+.adviceRetry{
+    flex: none;
+    padding: 8px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background-color: transparent;
+    font-family: "Inter", sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text);
+    transition:
+        border-color 0.18s ease,
+        color 0.18s ease,
+        background-color 0.18s ease;
+}
+
+.adviceRetry:hover,
+.adviceRetry:focus-visible{
+    border-color: var(--red);
+    color: var(--red);
+    background-color: rgba(var(--red-rgb), 0.07);
+}
+
+@keyframes adviceSkeletonShimmer{
+    from{
+        background-position: 200% 0;
+    }
+    to{
+        background-position: -200% 0;
+    }
 }
 
 @media (max-width: 640px){

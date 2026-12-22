@@ -1,8 +1,10 @@
 import "../componentsCSS/sheet.css"
 import { useNavigate } from "react-router-dom"
-import { useState , useContext , useEffect} from "react"
+import { useState , useContext , useEffect } from "react"
+import axios from "axios"
 import { RatedDataContext } from "../context/ratedDataContext.jsx"
 import { TopicDataContext } from "../context/topicDataContext.jsx"
+import { API_BASE_URL } from "../config.js"
 import  RatingPallete  from '../components/ratingPallete.jsx'
 import  ProgressPallete  from '../components/progressPallete.jsx'
 import  QuestionPallete  from '../components/questionPallete.jsx'
@@ -12,6 +14,27 @@ import  AdviceBox  from '../components/adviceBox.jsx'
 import  AnalyticsPanel  from '../components/analyticsPanel.jsx'
 import  SelectRandom  from '../components/selectRandom.jsx'
 import { toast } from "react-toastify"
+
+const analysisRequests = new Map();
+
+function analysisRequestKey(endpoint, sheetId) {
+    return `${endpoint}::${sheetId}`;
+}
+
+function requestAnalysis(endpoint, sheetId) {
+    const key = analysisRequestKey(endpoint, sheetId);
+    if (analysisRequests.has(key)) return analysisRequests.get(key);
+
+    const promise = axios.get(endpoint, { timeout: 80000 })
+        .then((response) => response.data)
+        .catch((error) => {
+            analysisRequests.delete(key);
+            throw error;
+        });
+
+    analysisRequests.set(key, promise);
+    return promise;
+}
 
 export default function RatingWiseRoute({flag}){
     let topicArray = ["implementation","math","brute force","sortings","binary search","two pointers","strings","bit manipulation","greedy","data structures","number theory","combinatorics","graphs","trees","dp","constructive algorithms","game theory","probabilities","geometry","interactive"];
@@ -25,13 +48,71 @@ export default function RatingWiseRoute({flag}){
     },[flag, ratedData, topicData, navigate])
     const [ currentRating , setCurrentRating ] = useState(800);
     const [ currentTopic , setCurrentTopic ] = useState("Implementation");
+    const [ analysisState, setAnalysisState ] = useState({ token: null, status: "loading", data: null, error: null });
+    const [ analysisAttempt, setAnalysisAttempt ] = useState(0);
 
     const activeData = flag ? ratedData : topicData;
     const selectedTopicIndex = topicArray.findIndex((topic) => topic.toLowerCase() === currentTopic.toLowerCase());
     const selectedIndex = flag ? Math.round((currentRating - 800) / 100) : selectedTopicIndex;
+
+    const analysisEndpoint = activeData
+        ? `${API_BASE_URL}/${flag ? "ratedQuestions" : "topicWiseCF"}/${encodeURIComponent(activeData.user || "")}/${encodeURIComponent(activeData.tutor || "")}/analysis`
+        : null;
+    const analysisSheetId = activeData?.sheetId || "";
+    const analysisKey = analysisEndpoint
+        ? analysisRequestKey(analysisEndpoint, analysisSheetId)
+        : "";
+    const analysisToken = `${analysisKey}::${analysisAttempt}`;
+    const missingHandle = Boolean(activeData && (!activeData.user || !activeData.tutor));
+
+    useEffect(() => {
+        if (!activeData || !activeData.user || !activeData.tutor) return undefined;
+
+        let cancelled = false;
+        requestAnalysis(analysisEndpoint, analysisSheetId)
+            .then((data) => {
+                if (cancelled) return;
+                setAnalysisState({ token: analysisToken, status: "ready", data, error: null });
+            })
+            .catch((error) => {
+                if (cancelled) return;
+                const message = error.response?.data?.message
+                    || (error.code === "ECONNABORTED"
+                        ? "AI analysis took too long to respond. Please try again."
+                        : "AI analysis is temporarily unavailable. Please try again in a moment.");
+                setAnalysisState({ token: analysisToken, status: "error", data: null, error: message });
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [activeData, analysisEndpoint, analysisSheetId, analysisToken]);
+
+    const retryAnalysis = () => {
+        if (!analysisEndpoint) return;
+        analysisRequests.delete(analysisKey);
+        setAnalysisAttempt((attempt) => attempt + 1);
+    };
+
+    const currentAnalysis = activeData && analysisState.token === analysisToken
+        ? analysisState
+        : null;
+    const analysisStatus = !activeData
+        ? "loading"
+        : missingHandle
+            ? "error"
+            : currentAnalysis?.status || "loading";
+    const analysisError = analysisStatus === "error"
+        ? (missingHandle
+            ? "The practice sheet is missing a handle, so the analysis could not be requested."
+            : analysisState.error)
+        : null;
+    const parsed = currentAnalysis?.data?.parsed;
+    const analytics = currentAnalysis?.data?.analytics;
+    const aiProvider = currentAnalysis?.data?.aiProvider;
     const analysis = flag
-        ? ratedData?.parsed?.[1]?.[selectedIndex]?.analysis
-        : topicData?.parsed?.[1]?.[selectedTopicIndex]?.analysis;
+        ? parsed?.[1]?.[selectedIndex]?.analysis
+        : parsed?.[1]?.[selectedTopicIndex]?.analysis;
     const questions = flag
         ? ratedData?.ratedArray?.[currentRating / 100] || []
         : topicData?.questionArray?.[selectedTopicIndex] || [];
@@ -46,10 +127,11 @@ export default function RatingWiseRoute({flag}){
             </h1>
             <div className="sheetContainer">
                 <Card1
-                    content = {activeData?.parsed?.[0] || []}
+                    content = {parsed?.[0] || ""}
                     avatar = {activeData?.avatar || null}
                     user = {activeData?.user || null}
                     label = {flag ? "EPSILON · RATING-WISE ANALYSIS" : "DELTA · TOPIC-WISE ANALYSIS"}
+                    status = {analysisStatus}
                 />
 
                 <div className="sheetControlDeck">
@@ -71,10 +153,19 @@ export default function RatingWiseRoute({flag}){
                 <div className="sheetContent">
                     <div className="reportPanel">
                         <AnalyticsPanel
-                            analytics = {activeData?.analytics}
-                            provider = {activeData?.aiProvider}
+                            analytics = {analytics}
+                            provider = {aiProvider}
+                            status = {analysisStatus}
+                            error = {analysisError}
+                            onRetry = {retryAnalysis}
                         />
-                        <AdviceBox content = {analysis || ""} contentKey = {selectionKey} />
+                        <AdviceBox
+                            content = {analysis || ""}
+                            contentKey = {selectionKey}
+                            status = {analysisStatus}
+                            error = {analysisError}
+                            onRetry = {retryAnalysis}
+                        />
 
                         <section className="sheetProblems" aria-labelledby="problems-heading">
                             <div className="sheetSectionHeading">

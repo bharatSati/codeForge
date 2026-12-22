@@ -13,7 +13,7 @@ const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models
 
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
-const DEFAULT_TIMEOUT_MS = 180000;
+const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_PROVIDER_ORDER = ["groq", "gemini"];
 // Groq's on-demand TPM check counts the prompt plus this completion budget.
 // The full evidence prompt is ~3.5k tokens, so 4096 keeps the request under
@@ -28,7 +28,8 @@ Never invent problems, topics, counts, handles, or techniques that are not suppo
 Treat the computed estimates, confidence values, and standard errors as evidence, not as opinions.
 Infer root causes from verdict distributions and passed-test counts.
 Write direct, technical, second-person feedback. Do not praise, hedge, or add filler.
-Follow every requested word range. A per-item answer below the stated minimum is a failed answer.
+Follow every requested word range as a hard requirement. Target the middle-to-upper part of each range.
+A per-item answer below the stated minimum is a failed answer: develop the interpretation and concrete action until each required item meets the minimum length.
 Return ONLY one JSON object that matches the requested shape.
 Do not wrap the JSON in markdown, backticks, comments, or any prose outside the object.`;
 
@@ -73,10 +74,11 @@ function getTimeoutMs() {
 
 function getGroqReasoningEffort() {
     const configured = readEnv("GROQ_REASONING_EFFORT").toLowerCase();
-    // "high" is too expensive for a full 28-band report on the on-demand
-    // 8k-TPM tier: reasoning plus output can exhaust the completion budget
-    // before any JSON is emitted. Medium produced valid, complete reports.
-    return GROQ_REASONING_EFFORTS.has(configured) ? configured : "medium";
+    // On the on-demand 8k-TPM tier the completion budget is part of the TPM
+    // check. With a ~3.6k-token evidence prompt, medium reasoning can exhaust
+    // the 4,096-token completion budget before JSON is emitted and trigger
+    // json_validate_failed. Low reasoning leaves room for the full report.
+    return GROQ_REASONING_EFFORTS.has(configured) ? configured : "low";
 }
 
 function getGroqMaxCompletionTokens() {
@@ -116,10 +118,33 @@ function isProviderConfigured(provider) {
 
 const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
 const RETRY_DELAY_MS = 1000;
+const MAX_RETRY_DELAY_MS = 30000;
 const MAX_ATTEMPTS = 2;
 
 function delay(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getRetryDelayMs(response, body) {
+    if (response?.status !== 429) return RETRY_DELAY_MS;
+
+    const header = response?.headers?.get?.("retry-after");
+    if (typeof header === "string" && header.trim()) {
+        const headerSeconds = Number(header);
+        if (Number.isFinite(headerSeconds) && headerSeconds >= 0) {
+            return Math.min(headerSeconds * 1000, MAX_RETRY_DELAY_MS);
+        }
+    }
+
+    const match = /try again in ([0-9.]+)\s*s/i.exec(body || "");
+    if (match) {
+        const seconds = Number(match[1]);
+        if (Number.isFinite(seconds) && seconds >= 0) {
+            return Math.min(seconds * 1000, MAX_RETRY_DELAY_MS);
+        }
+    }
+
+    return RETRY_DELAY_MS;
 }
 
 async function postJson(url, options, providerName) {
@@ -141,7 +166,10 @@ async function postJson(url, options, providerName) {
                 // usually short. One retry avoids a needless provider failover
                 // or a failed request. Non-transient errors still fail fast.
                 if (attempt < MAX_ATTEMPTS && TRANSIENT_STATUSES.has(response.status)) {
-                    await delay(RETRY_DELAY_MS);
+                    // Groq's 8k-TPM limit returns 429 with an explicit retry
+                    // window. Honouring it lets a single follow-up analysis
+                    // succeed instead of immediately failing over.
+                    await delay(getRetryDelayMs(response, body));
                     continue;
                 }
                 throw error;
