@@ -24,6 +24,7 @@ const CONFIDENCE_LABELS = {
 
 const MIN_RATING = 800;
 const MAX_RATING = 3500;
+const ANALYSIS_METHODOLOGY_URL = "https://github.com/bharatSati/codeForge/blob/master/README.md#5-how-the-analysis-works";
 
 function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -117,9 +118,9 @@ function curveProbabilityAt(curve, rating) {
 function SolveCurve({ curve, zones, currentRating }) {
     if (!curve.length) return null;
 
-    const width = 560;
-    const height = 164;
-    const pad = { top: 14, right: 12, bottom: 24, left: 34 };
+    const width = 380;
+    const height = 236;
+    const pad = { top: 26, right: 20, bottom: 32, left: 44 };
     const innerWidth = width - pad.left - pad.right;
     const innerHeight = height - pad.top - pad.bottom;
 
@@ -141,32 +142,72 @@ function SolveCurve({ curve, zones, currentRating }) {
     const stretchMax = clampRating(zones.stretchMaxRating);
     const dangerFrom = clampRating(zones.dangerFromRating);
 
+    // Fill the plot with contiguous, subtle zone washes. The backend zones can
+    // have a gap between comfort/stretch and stretch/danger thresholds; using
+    // the midpoint keeps the chart clean while the legend states exact limits.
+    const comfortEnd = comfortMax != null
+        ? (stretchMin != null && stretchMin > comfortMax ? (comfortMax + stretchMin) / 2 : comfortMax)
+        : null;
+    const stretchEnd = stretchMax != null
+        ? (dangerFrom != null && dangerFrom > stretchMax ? (stretchMax + dangerFrom) / 2 : stretchMax)
+        : null;
+
     const zoneBands = [];
-    if (comfortMax != null) {
-        zoneBands.push({ key: "comfort", from: MIN_RATING, to: comfortMax, className: "analyticsSvgZoneComfort" });
+    if (comfortEnd != null) {
+        zoneBands.push({
+            key: "comfort",
+            from: MIN_RATING,
+            to: comfortEnd,
+            className: "analyticsSvgZoneComfort",
+        });
     }
-    if (stretchMin != null && stretchMax != null && stretchMax > stretchMin) {
-        zoneBands.push({ key: "stretch", from: stretchMin, to: stretchMax, className: "analyticsSvgZoneStretch" });
+    const stretchStart = comfortEnd ?? stretchMin;
+    if (stretchEnd != null && stretchStart != null && stretchEnd > stretchStart) {
+        zoneBands.push({
+            key: "stretch",
+            from: stretchStart,
+            to: stretchEnd,
+            className: "analyticsSvgZoneStretch",
+        });
     }
-    if (dangerFrom != null) {
-        zoneBands.push({ key: "danger", from: dangerFrom, to: MAX_RATING, className: "analyticsSvgZoneDanger" });
+    const dangerStart = stretchEnd ?? dangerFrom;
+    if (dangerStart != null && dangerStart < MAX_RATING) {
+        zoneBands.push({
+            key: "danger",
+            from: dangerStart,
+            to: MAX_RATING,
+            className: "analyticsSvgZoneDanger",
+        });
     }
 
-    const probabilityTicks = [0, 0.5, 1];
-    const ratingTicks = [800, 1400, 2000, 2600, 3200, 3500];
+    const zoneBoundaries = [...new Set(
+        zoneBands
+            .flatMap((band) => [band.from, band.to])
+            .filter((rating) => rating > MIN_RATING && rating < MAX_RATING)
+    )];
+
+    const probabilityTicks = [0, 0.25, 0.5, 0.75, 1];
+    const ratingTicks = [800, 1200, 1600, 2000, 2400, 2800, 3500];
     const markerRating = clampRating(currentRating);
     const markerProbability = markerRating != null
         ? curveProbabilityAt(curve, markerRating)
         : null;
-    const markerLabelX = markerRating != null
-        ? clamp(x(markerRating), pad.left + 52, width - pad.right - 52)
-        : null;
-    const markerLabelY = markerProbability != null && markerProbability > 0.7
-        ? pad.top + innerHeight - 8
-        : pad.top + 10;
     const markerLabel = markerRating != null
         ? `Current ${formatNumber(currentRating)}${markerProbability != null ? ` · ${Math.round(markerProbability * 100)}%` : ""}`
         : null;
+    const markerLabelWidth = markerLabel
+        ? Math.max(88, markerLabel.length * 6.1 + 22)
+        : 0;
+    const markerLabelCenterX = markerRating != null
+        ? clamp(
+            x(markerRating),
+            pad.left + markerLabelWidth / 2,
+            width - pad.right - markerLabelWidth / 2
+        )
+        : null;
+    const markerLabelY = markerProbability != null && markerProbability >= 0.65
+        ? pad.top + innerHeight - 30
+        : pad.top + 7;
 
     const summary = [
         ...curve
@@ -187,7 +228,7 @@ function SolveCurve({ curve, zones, currentRating }) {
             <title>Predicted solve probability by problem rating</title>
             <defs>
                 <linearGradient id="analyticsCurveFill" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="rgba(var(--red-rgb), 0.18)" />
+                    <stop offset="0%" stopColor="rgba(var(--red-rgb), 0.14)" />
                     <stop offset="100%" stopColor="rgba(var(--red-rgb), 0)" />
                 </linearGradient>
             </defs>
@@ -204,7 +245,6 @@ function SolveCurve({ curve, zones, currentRating }) {
                         y={pad.top}
                         width={bandWidth}
                         height={innerHeight}
-                        rx="3"
                     />
                 );
             })}
@@ -212,7 +252,7 @@ function SolveCurve({ curve, zones, currentRating }) {
             {probabilityTicks.map((tick) => (
                 <g key={tick}>
                     <line
-                        className="analyticsCurveGrid"
+                        className={tick === 0 ? "analyticsCurveBaseline" : "analyticsCurveGrid"}
                         x1={pad.left}
                         x2={width - pad.right}
                         y1={y(tick)}
@@ -220,8 +260,8 @@ function SolveCurve({ curve, zones, currentRating }) {
                     />
                     <text
                         className="analyticsCurveAxisLabel"
-                        x={pad.left - 7}
-                        y={y(tick) + 3}
+                        x={pad.left - 9}
+                        y={y(tick) + 3.5}
                         textAnchor="end"
                     >
                         {Math.round(tick * 100)}%
@@ -230,15 +270,36 @@ function SolveCurve({ curve, zones, currentRating }) {
             ))}
 
             {ratingTicks.map((tick) => (
-                <text
-                    key={tick}
-                    className="analyticsCurveAxisLabel"
-                    x={x(tick)}
-                    y={height - 6}
-                    textAnchor="middle"
-                >
-                    {tick}
-                </text>
+                <g key={tick}>
+                    {tick !== MIN_RATING && tick !== MAX_RATING ? (
+                        <line
+                            className="analyticsCurveGridVertical"
+                            x1={x(tick)}
+                            x2={x(tick)}
+                            y1={pad.top}
+                            y2={pad.top + innerHeight}
+                        />
+                    ) : null}
+                    <text
+                        className="analyticsCurveAxisLabel"
+                        x={x(tick)}
+                        y={height - 8}
+                        textAnchor="middle"
+                    >
+                        {tick}
+                    </text>
+                </g>
+            ))}
+
+            {zoneBoundaries.map((rating) => (
+                <line
+                    key={rating}
+                    className="analyticsCurveZoneLine"
+                    x1={x(rating)}
+                    x2={x(rating)}
+                    y1={pad.top}
+                    y2={pad.top + innerHeight}
+                />
             ))}
 
             <path className="analyticsCurveArea" d={areaPath} />
@@ -263,93 +324,39 @@ function SolveCurve({ curve, zones, currentRating }) {
                                 className="analyticsCurvePointHalo"
                                 cx={x(markerRating)}
                                 cy={y(markerProbability)}
-                                r="7.5"
+                                r="8"
                             />
                             <circle
                                 className="analyticsCurvePoint"
                                 cx={x(markerRating)}
                                 cy={y(markerProbability)}
-                                r="3.2"
+                                r="4"
                             />
                         </>
                     ) : null}
-                    <text
-                        className="analyticsCurveMarkerLabel"
-                        x={markerLabelX}
-                        y={markerLabelY}
-                        textAnchor="middle"
-                    >
-                        {markerLabel}
-                    </text>
+                    {markerLabel ? (
+                        <>
+                            <rect
+                                className="analyticsCurveMarkerPill"
+                                x={markerLabelCenterX - markerLabelWidth / 2}
+                                y={markerLabelY}
+                                width={markerLabelWidth}
+                                height="23"
+                                rx="5"
+                            />
+                            <text
+                                className="analyticsCurveMarkerLabel"
+                                x={markerLabelCenterX}
+                                y={markerLabelY + 15.5}
+                                textAnchor="middle"
+                            >
+                                {markerLabel}
+                            </text>
+                        </>
+                    ) : null}
                 </g>
             ) : null}
         </svg>
-    );
-}
-
-function ZoneBar({ zones, currentRating }) {
-    const comfortMax = clampRating(zones.comfortMaxRating);
-    const stretchMin = clampRating(zones.stretchMinRating);
-    const stretchMax = clampRating(zones.stretchMaxRating);
-    const dangerFrom = clampRating(zones.dangerFromRating);
-
-    const percent = (rating) => (
-        ((clamp(rating, MIN_RATING, MAX_RATING) - MIN_RATING) / (MAX_RATING - MIN_RATING)) * 100
-    );
-
-    const bands = [];
-    if (comfortMax != null) {
-        bands.push({
-            key: "comfort",
-            from: MIN_RATING,
-            to: comfortMax,
-            className: "analyticsZoneBandComfort",
-        });
-    }
-    if (stretchMin != null && stretchMax != null && stretchMax > stretchMin) {
-        bands.push({
-            key: "stretch",
-            from: stretchMin,
-            to: stretchMax,
-            className: "analyticsZoneBandStretch",
-        });
-    }
-    if (dangerFrom != null) {
-        bands.push({
-            key: "danger",
-            from: dangerFrom,
-            to: MAX_RATING,
-            className: "analyticsZoneBandDanger",
-        });
-    }
-
-    const markerRating = clampRating(currentRating);
-    const markerLeft = markerRating != null
-        ? clamp(percent(markerRating), 4, 96)
-        : null;
-
-    return (
-        <div
-            className="analyticsZoneBar"
-            role="img"
-            aria-label={`Difficulty zones. Comfort up to ${formatNumber(zones.comfortMaxRating)}, stretch ${formatNumber(zones.stretchMinRating)} to ${formatNumber(zones.stretchMaxRating)}, danger from ${formatNumber(zones.dangerFromRating)}.`}
-        >
-            {bands.map((band) => {
-                const left = percent(band.from);
-                const width = Math.max(0, percent(band.to) - left);
-                if (width <= 0) return null;
-                return (
-                    <span
-                        key={band.key}
-                        className={`analyticsZoneBand ${band.className}`}
-                        style={{ left: `${left}%`, width: `${width}%` }}
-                    />
-                );
-            })}
-            {markerLeft != null ? (
-                <span className="analyticsZoneMarker" style={{ left: `${markerLeft}%` }} />
-            ) : null}
-        </div>
     );
 }
 
@@ -677,7 +684,6 @@ export default function AnalyticsPanel({
                                 zones={zones}
                                 currentRating={currentRating}
                             />
-                            <ZoneBar zones={zones} currentRating={currentRating} />
                             <div className="analyticsLegend">
                                 <span>
                                     <i className="analyticsDot analyticsDotComfort" aria-hidden="true" />
@@ -970,6 +976,20 @@ export default function AnalyticsPanel({
                     </div>
                 </div>
             ) : null}
+
+            <footer className="analyticsFooter">
+                <span>Computed from Codeforces evidence and interpreted by AI.</span>
+                <a
+                    className="analyticsSourceLink"
+                    href={ANALYSIS_METHODOLOGY_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Read the full analysis methodology on GitHub"
+                >
+                    How this analysis works
+                    <span aria-hidden="true">↗</span>
+                </a>
+            </footer>
         </section>
     );
 }
