@@ -1,6 +1,4 @@
 import "../componentsCSS/navbar.css"
-import Menu from "../assets/menu.svg";
-import Close from "../assets/close.svg";
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import ThemeToggle from "./themeToggle.jsx";
@@ -33,12 +31,12 @@ export default function Navbar(){
                 </NavLink>
 
                 <nav className="navLinks" aria-label="Primary">
-                    <NavLink className="navBarButton" to="/epsilon" onClick={closeMenu}>EPSILON</NavLink>
-                    <NavLink className="navBarButton" to="/delta" onClick={closeMenu}>DELTA</NavLink>
-                    <a className="navBarButton" href="https://www.linkedin.com/in/bharatsati/" target="_blank" rel="noopener noreferrer">
-                        CONTACT ME
-                        <svg className="navBarButtonArrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M7 17 17 7M9 7h8v8" />
+                    <NavLink className="navBarButton" to="/epsilon" onClick={closeMenu}>Epsilon</NavLink>
+                    <NavLink className="navBarButton" to="/delta" onClick={closeMenu}>Delta</NavLink>
+                    <a className="navBarButton navBarButtonExternal" href="https://www.linkedin.com/in/bharatsati/" target="_blank" rel="noopener noreferrer">
+                        Contact
+                        <svg className="navBarButtonArrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M7 17 17 7M8 7h9v9" />
                         </svg>
                     </a>
                 </nav>
@@ -53,7 +51,19 @@ export default function Navbar(){
                         aria-controls="mobile-navigation"
                         aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
                     >
-                        <img src={menuOpen ? Close : Menu} alt="" />
+                        <svg className="fullMenuIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                            {menuOpen ? (
+                                <>
+                                    <path d="M6 6l12 12" />
+                                    <path d="M18 6 6 18" />
+                                </>
+                            ) : (
+                                <>
+                                    <path d="M4 8h16" />
+                                    <path d="M4 16h16" />
+                                </>
+                            )}
+                        </svg>
                     </button>
                 </div>
             </div>
@@ -64,10 +74,10 @@ export default function Navbar(){
                 aria-label="Mobile"
                 aria-hidden={!menuOpen}
             >
-                <NavLink className="verticalBarButton" to="/" end onClick={closeMenu}>HOME</NavLink>
-                <NavLink className="verticalBarButton" to="/epsilon" onClick={closeMenu}>EPSILON</NavLink>
-                <NavLink className="verticalBarButton" to="/delta" onClick={closeMenu}>DELTA</NavLink>
-                <a className="verticalBarButton" href="https://www.linkedin.com/in/bharatsati/" target="_blank" rel="noopener noreferrer" onClick={closeMenu}>CONTACT ME</a>
+                <NavLink className="verticalBarButton" to="/" end onClick={closeMenu}>Home</NavLink>
+                <NavLink className="verticalBarButton" to="/epsilon" onClick={closeMenu}>Epsilon</NavLink>
+                <NavLink className="verticalBarButton" to="/delta" onClick={closeMenu}>Delta</NavLink>
+                <a className="verticalBarButton" href="https://www.linkedin.com/in/bharatsati/" target="_blank" rel="noopener noreferrer" onClick={closeMenu}>Contact</a>
             </nav>
         </header>
         </>

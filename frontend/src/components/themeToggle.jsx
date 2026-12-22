@@ -3,17 +3,17 @@ import { ThemeContext } from "../theme.js";
 
 function SunIcon(){
     return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+            <path d="M12 2.5v2M12 19.5v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2.5 12h2M19.5 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
         </svg>
     );
 }
 
 function MoonIcon(){
     return (
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z" />
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.7 6.7 0 0 0 10.5 10.5Z" />
         </svg>
     );
 }
@@ -33,15 +33,11 @@ export default function ThemeToggle({ variant = "icon" }){
             aria-label="Dark mode"
             title={actionLabel}
         >
-            <span className="themeToggleTrack" aria-hidden="true">
-                <span className="themeToggleGlyph themeToggleGlyphSun"><SunIcon /></span>
-                <span className="themeToggleGlyph themeToggleGlyphMoon"><MoonIcon /></span>
-                <span className="themeToggleThumb">
-                    {isDark ? <MoonIcon /> : <SunIcon />}
-                </span>
+            <span className="themeToggleIcon" aria-hidden="true">
+                {isDark ? <SunIcon /> : <MoonIcon />}
             </span>
             {variant === "wide" && (
-                <span className="themeToggleLabel">{isDark ? "Dark mode" : "Light mode"}</span>
+                <span className="themeToggleLabel">{isDark ? "Light mode" : "Dark mode"}</span>
             )}
         </button>
     );

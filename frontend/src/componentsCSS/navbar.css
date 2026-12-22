@@ -4,13 +4,12 @@
     left: 0;
     right: 0;
     z-index: 60;
-    height: 72px;
+    height: var(--nav-height);
     border-bottom: 1px solid var(--nav-border);
     background-color: var(--nav-bg);
-    backdrop-filter: blur(20px) saturate(160%);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    box-shadow: 0 10px 30px rgba(var(--shadow-rgb), 0.12);
-    transition: background-color 0.3s ease, border-color 0.3s ease;
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    transition: background-color 0.25s ease, border-color 0.25s ease;
 }
 
 .navInner{
@@ -21,7 +20,7 @@
     padding: 0 clamp(16px, 3vw, 40px);
     display: flex;
     align-items: center;
-    gap: 24px;
+    gap: 20px;
 }
 
 .navbar a,
@@ -35,18 +34,18 @@
     margin-right: auto;
     min-width: 0;
     color: var(--nav-brand);
-    border-radius: 12px;
-    transition: opacity 0.2s ease;
+    border-radius: 6px;
+    transition: opacity 0.16s ease;
 }
 
 .branding:hover{
-    opacity: 0.82;
+    opacity: 0.76;
 }
 
 .brandText{
-    font-family: "DM Sans", sans-serif;
-    font-size: 24px;
-    font-weight: 800;
+    font-family: "Inter", sans-serif;
+    font-size: 20px;
+    font-weight: 700;
     line-height: 1;
     letter-spacing: -0.035em;
     white-space: nowrap;
@@ -66,29 +65,31 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 9px 14px;
-    border-radius: 10px;
+    gap: 4px;
+    padding: 8px 11px;
+    border-radius: 6px;
     font-family: "Inter", sans-serif;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.13em;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
     color: var(--nav-link);
-    transition: color 0.18s ease, background-color 0.18s ease;
+    transition:
+        color 0.16s ease,
+        background-color 0.16s ease;
 }
 
 .navBarButton::after{
     content: "";
     position: absolute;
-    left: 14px;
-    right: 14px;
-    bottom: 4px;
+    left: 11px;
+    right: 11px;
+    bottom: 0;
     height: 2px;
     border-radius: 2px;
     background-color: var(--red);
     transform: scaleX(0);
     transform-origin: center;
-    transition: transform 0.22s ease;
+    transition: transform 0.2s ease;
 }
 
 .navBarButton:hover{
@@ -97,8 +98,7 @@
 }
 
 .navBarButton.active{
-    color: var(--red);
-    background-color: rgba(var(--red-rgb), 0.1);
+    color: var(--text);
 }
 
 .navBarButton.active::after{
@@ -106,15 +106,24 @@
 }
 
 .navBarButtonArrow{
-    width: 12px;
-    height: 12px;
-    opacity: 0.65;
+    width: 11px;
+    height: 11px;
+    margin-left: 1px;
+    opacity: 0.55;
+    transition:
+        transform 0.16s ease,
+        opacity 0.16s ease;
+}
+
+.navBarButtonExternal:hover .navBarButtonArrow{
+    opacity: 0.9;
+    transform: translate(1px, -1px);
 }
 
 .navActions{
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
 }
 
 /* Theme switch */
@@ -122,88 +131,53 @@
 .themeToggle{
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    border-radius: 999px;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background-color: transparent;
     color: var(--text-2);
     cursor: pointer;
-}
-
-.themeToggleTrack{
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: space-between;
-    flex: none;
-    width: 56px;
-    height: 28px;
-    padding: 0 7px;
-    border: 1px solid var(--nav-border);
-    border-radius: 999px;
-    background-color: var(--toggle-track);
-    box-shadow: inset 0 1px 2px var(--inset-shadow);
-    transition: background-color 0.25s ease, border-color 0.25s ease;
-}
-
-.themeToggleGlyph{
-    display: grid;
-    place-items: center;
-    width: 12px;
-    height: 12px;
-    opacity: 0.5;
-    transition: opacity 0.25s ease;
-}
-
-.themeToggleGlyph svg{
-    width: 12px;
-    height: 12px;
-}
-
-.themeToggleThumb{
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background-color: var(--toggle-thumb);
-    color: var(--text);
-    box-shadow:
-        0 2px 6px rgba(var(--shadow-rgb), 0.35),
-        inset 0 1px 0 var(--highlight);
     transition:
-        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.25s ease,
-        color 0.25s ease;
+        color 0.16s ease,
+        background-color 0.16s ease,
+        border-color 0.16s ease;
 }
 
-.themeToggleThumb svg{
-    width: 13px;
-    height: 13px;
+.themeToggle:hover{
+    color: var(--text);
+    border-color: var(--line-strong);
+    background-color: var(--nav-hover-bg);
 }
 
-:root[data-theme="dark"] .themeToggleThumb{
-    transform: translateX(30px);
+.themeToggleIcon{
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+}
+
+.themeToggleIcon svg{
+    width: 17px;
+    height: 17px;
 }
 
 .themeToggleWide{
     width: 100%;
-    padding: 8px 10px;
-    border-radius: 10px;
-}
-
-.themeToggleWide:hover{
-    background-color: var(--nav-hover-bg);
+    height: auto;
+    justify-content: flex-start;
+    gap: 9px;
+    padding: 9px 10px;
+    border-color: transparent;
+    border-radius: 8px;
 }
 
 .themeToggleLabel{
     font-family: "Inter", sans-serif;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--nav-link);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-2);
 }
 
 /* Mobile menu button */
@@ -212,51 +186,53 @@
     display: none;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
-    border: 1px solid var(--nav-border);
-    border-radius: 10px;
-    background-color: var(--nav-hover-bg);
-    transition: background-color 0.18s ease, border-color 0.18s ease;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background-color: transparent;
+    color: var(--text-2);
+    transition:
+        color 0.16s ease,
+        background-color 0.16s ease,
+        border-color 0.16s ease;
 }
 
 .fullMenuButton:hover{
-    background-color: var(--hover-surface);
+    color: var(--text);
+    border-color: var(--line-strong);
+    background-color: var(--nav-hover-bg);
 }
 
-.fullMenuButton img{
-    width: 20px;
-    height: 20px;
-}
-
-:root[data-theme="light"] .fullMenuButton img{
-    filter: invert(1);
+.fullMenuIcon{
+    width: 18px;
+    height: 18px;
 }
 
 /* Mobile menu panel */
 
 .verticalMenu{
     position: fixed;
-    top: calc(72px + 10px);
+    top: calc(var(--nav-height) + 8px);
     right: clamp(16px, 3vw, 40px);
     z-index: 61;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    width: min(280px, calc(100vw - 32px));
-    padding: 10px;
-    border: 1px solid var(--nav-border);
-    border-radius: 16px;
-    background-color: var(--nav-bg);
-    backdrop-filter: blur(20px) saturate(160%);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    box-shadow: 0 24px 60px rgba(var(--shadow-rgb), 0.3);
+    width: min(232px, calc(100vw - 32px));
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background-color: var(--surface);
+    box-shadow: 0 16px 40px rgba(var(--shadow-rgb), 0.22);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateY(-8px) scale(0.98);
-    transform-origin: top right;
-    transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+    transform: translateY(-6px);
+    transition:
+        opacity 0.18s ease,
+        transform 0.18s ease,
+        visibility 0.18s ease;
 }
 
 .verticalMenuOpen{
@@ -269,14 +245,16 @@
 .verticalBarButton{
     display: flex;
     align-items: center;
-    padding: 12px 14px;
-    border-radius: 10px;
+    padding: 10px 12px;
+    border-radius: 7px;
     font-family: "Inter", sans-serif;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
+    font-size: 13.5px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
     color: var(--nav-link);
-    transition: color 0.18s ease, background-color 0.18s ease;
+    transition:
+        color 0.16s ease,
+        background-color 0.16s ease;
 }
 
 .verticalBarButton:hover{
@@ -285,8 +263,8 @@
 }
 
 .verticalBarButton.active{
-    color: var(--red);
-    background-color: rgba(var(--red-rgb), 0.1);
+    color: var(--text);
+    background-color: var(--nav-hover-bg);
 }
 
 @media (max-width: 800px){
@@ -309,6 +287,6 @@
     }
 
     .brandText{
-        font-size: 20px;
+        font-size: 18px;
     }
 }
