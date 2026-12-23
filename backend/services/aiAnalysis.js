@@ -116,6 +116,22 @@ function isProviderConfigured(provider) {
     return false;
 }
 
+/**
+ * Version the active provider/model configuration for the analysis cache key.
+ * Changing provider order, model ID, or Groq reasoning effort invalidates old
+ * cached results instead of mixing outputs from different configurations.
+ */
+function getAnalysisConfigSignature() {
+    return getProviderOrder()
+        .map((provider) => {
+            if (provider === "groq") {
+                return `groq:${getGroqModel()}:${getGroqReasoningEffort()}`;
+            }
+            return `gemini:${getGeminiModel()}`;
+        })
+        .join("|");
+}
+
 const TRANSIENT_STATUSES = new Set([429, 500, 502, 503, 504]);
 const RETRY_DELAY_MS = 1000;
 const MAX_RETRY_DELAY_MS = 30000;
@@ -447,6 +463,7 @@ async function generateAnalysis({ prompt, normalise }) {
 module.exports = {
     AIUnavailableError,
     generateAnalysis,
+    getAnalysisConfigSignature,
     // Exported for focused tests / diagnostics.
     extractJsonText,
     parseJsonResponse,

@@ -531,9 +531,13 @@ export default function AnalyticsPanel({
     error,
     onRetry,
 }) {
-    if (status === "loading") return <AnalyticsLoading />;
-    if (status === "error") return <AnalyticsError error={error} onRetry={onRetry} />;
-    if (!analytics) return null;
+    // Analytics are computed from Codeforces history and arrive with the base
+    // sheet. Only fall back to loading/error UI when there is no data to show.
+    if (!analytics) {
+        if (status === "loading") return <AnalyticsLoading />;
+        if (status === "error") return <AnalyticsError error={error} onRetry={onRetry} />;
+        return null;
+    }
 
     const skill = analytics.skill || {};
     const zones = skill.zones || {};

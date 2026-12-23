@@ -2,7 +2,7 @@
 
 **CodeForge is a Codeforces practice-sheet generator and coaching dashboard.** It compares your Codeforces submission history with a stronger friend/tutor, finds problems in their history that you have not solved, groups those problems by rating or topic, and uses an AI provider chain (Groq first, Gemini fallback) to turn your failure patterns into a personalised improvement report.
 
-> **Status:** early-stage personal project. The core flow works and the frontend builds, but the project does not yet have comprehensive automated tests, CI, authentication, or a database of saved analyses. See [Known limitations](#12-known-limitations).
+> **Status:** early-stage personal project. The core flow works and the frontend builds, but the project does not yet have CI, authentication, or user accounts with saved report history. Generated AI analyses are cached temporarily in MongoDB by data fingerprint (see [Caching and optimization](#59-caching-and-optimization)). See [Known limitations](#12-known-limitations).
 
 ---
 
@@ -45,8 +45,8 @@ CodeForge then:
 2. Builds a **computed player model**: solve outcomes, first-try solves, attempt counts, near misses, contest-vs-practice performance, failure modes, momentum, and a 1PL skill estimate.
 3. Builds a practice list from problems in **your tutor's history that you have not solved**, ranked by predicted solve probability, topic gap, and tutor effort.
 4. Groups that list either by **problem rating** (EPSILON) or by **topic/tag** (DELTA), with the best recommendations first.
-5. Returns the practice sheet immediately so the dashboard opens without waiting for AI.
-6. In the background, sends the computed evidence pack to an **AI provider chain** (**Groq** first, **Gemini** as fallback), which writes an overall assessment and a per-rating or per-topic analysis. The dashboard shows a loading state while this runs, an error with retry if it fails, and the finished analytics/advice when it succeeds.
+5. Returns the practice sheet, deterministic analytics, and ranked recommendations immediately so the dashboard opens without waiting for AI.
+6. In the background, sends the computed evidence pack to an **AI provider chain** (**Groq** first, **Gemini** as fallback), which writes an overall assessment and a per-rating or per-topic analysis. The final AI result is cached by a deterministic fingerprint of the Codeforces data, prompt version, and model configuration, so repeated views do not call the LLM again. The dashboard shows a loading state only for the AI prose while this runs, an error with retry if it fails, and the finished advice when it succeeds.
 7. Shows the result as a wide, theme-aware dashboard with a rating/topic selector, progress indicator, written advice, a clustered problem grid, and a top-users side rail.
 
 ### The problem it solves
@@ -192,11 +192,12 @@ In other words, it is a rough measure of **how much of the tutor's solved set th
 - **EPSILON:** shows the AI analysis for the currently selected rating.
 - **DELTA:** shows the AI analysis for the currently selected topic.
 
-The sheet opens as soon as the practice-sheet request finishes. The AI analysis and analytics are requested separately from the companion `/analysis` endpoint:
+The sheet opens as soon as the practice-sheet request finishes. The base sheet response already includes the deterministic `analytics` panel and `recommendedProblems`, so the performance profile renders immediately and never waits on an AI provider.
 
-- While that request is running, the profile overview, analytics panel, and advice box show a subtle loading state (skeletons and an indeterminate progress bar).
-- If every configured AI provider fails, those sections show the error message and a **Try again** button; the practice problem grid remains usable.
-- When the analysis succeeds, the overview, analytics panel, and advice update in place.
+- If the backend has a cached AI analysis for the current data fingerprint, the base response includes it directly (`analysisPending: false`) and the dashboard shows the overview and advice immediately with no second request.
+- On a cache miss, the profile overview and advice box show a subtle loading state (skeletons and an indeterminate progress bar) while the frontend requests the companion `/analysis` endpoint. The analytics panel stays visible because it does not depend on the AI request.
+- If every configured AI provider fails, the overview and advice show the error message with a **Try again** button; the analytics panel and practice problem grid remain usable.
+- When the analysis succeeds, the overview and advice update in place. The result is cached for future visits.
 
 The analysis is stored in `parsed[1]` and indexed by rating or topic. Changes are announced politely to assistive technology.
 
@@ -274,20 +275,25 @@ sequenceDiagram
     BE->>CF: problemset.problems (cached)
     CF-->>BE: Rating history + global problem metadata
     BE->>BE: Build problem states + 1PL skill model
-    BE->>BE: Build topic/rating profiles + failure modes
-    BE->>BE: Rank tutor problems not solved by user
+    BE->>BE: Build profiles, analytics, recommendations, data fingerprint
     BE->>BE: Cache prepared evidence context (short TTL)
-    BE-->>FE: Practice sheet + sheetId (analysisPending: true)
-    FE->>FE: Store sheet in React context
-    FE-->>U: Open dashboard immediately with loading analytics
-    FE->>BE: GET /ratedQuestions/:user/:tutor/analysis<br/>or /topicWiseCF/:user/:tutor/analysis
-    BE->>BE: Read cached evidence context
-    BE->>AI: Prompt with computed evidence pack
-    AI-->>BE: Two-part JSON analysis
-    Note over AI: Groq is tried first;<br/>Gemini is the fallback.<br/>No fabricated analysis.
-    BE->>DB: Increment epsilon_count / delta_count
-    BE-->>FE: Analysis + analytics + recommendations
-    FE-->>U: Replace loading state with analytics and advice
+    BE->>DB: Lookup analysis_results by deterministic cache key
+    alt Analysis cache hit
+        DB-->>BE: Parsed AI analysis
+        BE-->>FE: Sheet + analytics + recommendations + cached analysis
+        FE-->>U: Open dashboard complete immediately
+    else Analysis cache miss
+        BE-->>FE: Sheet + analytics + recommendations (analysisPending: true)
+        FE-->>U: Open dashboard; analytics visible; advice loading
+        FE->>BE: GET .../analysis
+        BE->>BE: Re-check cache and join single-flight request if one is running
+        BE->>AI: Prompt with computed evidence pack
+        AI-->>BE: Two-part JSON analysis
+        Note over AI: Groq is tried first;<br/>Gemini is the fallback.<br/>No fabricated analysis.
+        BE->>DB: Upsert analysis_results (TTL) + increment usage counter
+        BE-->>FE: Analysis
+        FE-->>U: Replace loading overview/advice with results
+    end
 ```
 
 ### Step-by-step
@@ -300,11 +306,12 @@ sequenceDiagram
 6. **Build the player model.** Every encountered problem becomes a solve/fail outcome. The engine fits a 1PL logistic model, builds rating/topic profiles, separates early-idea failures from late-stage and contest-pressure failures, and measures momentum.
 7. **Analyse the tutor's history.** The backend builds a set of problems the tutor has attempted or solved, excluding problems the user has already solved, and ranks the best next problems.
 8. **Compute the practice sheet.** Problems are grouped by rating (EPSILON) or tag (DELTA), with the tutor's acceptance rate and submission link. The highest-ranked recommendations appear first.
-9. **Return the sheet immediately.** The base endpoint responds with the practice data, a `sheetId`, and `analysisPending: true`, and caches the prepared evidence context server-side for a short time. The frontend stores the sheet in context and opens the dashboard right away.
-10. **Generate the narrative in the background.** The sheet page requests the companion `/analysis` endpoint. The backend reads the cached context and sends the evidence pack to Groq first. If Groq is not configured, errors, or returns invalid JSON, the same prompt is sent to Gemini. If every configured provider fails, the analysis endpoint returns an AI-unavailable error instead of fabricated analysis, and the page shows an error with a retry action.
-11. **Increment a usage counter.** MongoDB collections `epsilon_count` and `delta_count` track how many analyses have been generated successfully.
-12. **Render analysis.** When the analysis response arrives, the overview, analytics panel, and advice update in place. The practice problem grid was already usable while it loaded.
+9. **Return the sheet and deterministic analytics immediately.** The base endpoint computes the evidence, analytics, recommendations, and a data fingerprint from the fetched Codeforces data. It caches the prepared evidence context server-side for 15 minutes and returns the practice data, `sheetId`, `analytics`, `recommendedProblems`, and — if available — a cached AI analysis. On a cache hit it sets `analysisPending: false` and embeds the cached `analysis`; on a miss it sets `analysisPending: true`. The frontend stores the response in context and opens the dashboard right away with analytics already visible.
+10. **Generate the narrative on a cache miss.** Only when `analysisPending` is `true` does the sheet page request the companion `/analysis` endpoint. The backend checks the deterministic analysis cache again, deduplicates concurrent identical generations with a server-side single-flight map, and sends the evidence pack to Groq first. If Groq is not configured, errors, or returns invalid JSON, the same prompt is sent to Gemini. If every configured provider fails, the analysis endpoint returns an AI-unavailable error instead of fabricated or stale analysis, and the page shows an error with a retry action.
+11. **Cache the successful analysis and count it.** The normalised result is upserted into the MongoDB `analysis_results` TTL collection with a 24-hour default expiry, and the usage counter (`epsilon_count` or `delta_count`) is incremented once per provider generation. Cache hits do not increment the counter and do not call the provider.
+12. **Render analysis.** When the analysis response arrives, the overview and advice update in place. The analytics panel and practice problem grid were already usable while it loaded.
 13. **Interact.** The user switches rating/topic buttons; the advice and problem grid update instantly from the already-loaded data.
+14. **Revisit the same data.** If both users' Codeforces data has not changed, the next base sheet request finds the cached analysis and returns it with the sheet, so the LLM is not called at all.
 
 ### 4.1 A concrete example
 
@@ -482,9 +489,93 @@ The engine builds:
 - **Rating history** — current/peak rating, recent deltas, volatility, trend, and recent contests.
 - **Tutor comparison** — coverage, new problems, previously failed problems, never-attempted problems, rating/topic gaps, and a ranked list of recommended next problems with a predicted solve probability and a reason.
 
-The recommended problems are also returned in the analysis API response as `recommendedProblems`, and the per-rating and per-topic problem buckets are ordered so the highest-ranked recommendations appear first. A compact UI-ready summary is returned as `analytics` from the companion analysis endpoint and rendered in the frontend analytics panel: ability and confidence, solve-probability curve, comfort/stretch/danger zones, recent form, contest-vs-practice gap, failure mix, topic signals, momentum, tutor coverage, rating history, and ranked recommendations. The prepared context is cached briefly in memory by `backend/services/analysisCache.js` so the base sheet endpoint can respond without waiting for AI and the analysis endpoint does not repeat Codeforces processing on the normal path.
+The recommended problems are returned as `recommendedProblems` on **both** the base sheet response and the companion analysis response, and the per-rating and per-topic problem buckets are ordered so the highest-ranked recommendations appear first. A compact UI-ready summary is returned as `analytics` on the base sheet response (and repeated on the analysis response for compatibility) and rendered immediately in the frontend analytics panel: ability and confidence, solve-probability curve, comfort/stretch/danger zones, recent form, contest-vs-practice gap, failure mix, topic signals, momentum, tutor coverage, rating history, and ranked recommendations. The prepared context is cached briefly in memory by `backend/services/analysisCache.js` so the base sheet endpoint can respond without waiting for AI and the analysis endpoint does not repeat Codeforces processing on the normal path.
 
-### 5.9 AI-generated analysis
+### 5.9 Caching and optimization
+
+The guiding rule is: **generate sheets on demand, cache expensive AI analysis persistently.**
+
+| Layer | What is cached | Where | TTL / invalidation |
+|---|---|---|---|
+| Codeforces metadata | `user.rating` history | In-memory (`codeforcesData.js`) | 10 minutes (`RATING_CACHE_TTL_MS`) |
+| Codeforces metadata | `problemset.problems` + solve counts | In-memory (`codeforcesData.js`) | 6 hours (`PROBLEMSET_CACHE_TTL_MS`) |
+| Prepared sheet context | Computed evidence, analytics, recommendations, fingerprint | In-memory (`analysisCache.js`) | 15 minutes, max 200 entries |
+| Final AI analysis | Normalised `{ parsed, provider }` | L1 in-memory Map + L2 MongoDB TTL collection (`analysisResultCache.js`) | 24 hours default (`ANALYSIS_RESULT_TTL_MS`), max 500 L1 entries (`ANALYSIS_RESULT_MEMORY_ENTRIES`) |
+| Practice sheet | **Not stored anywhere** | Regenerated on demand from live Codeforces data | Always fresh |
+
+#### What is and is not persisted
+
+- **Practice sheets are never stored in MongoDB.** They are deterministic and cheap, so each base request regenerates the sheet, analytics, and recommendations from the fetched Codeforces data.
+- **Only the final successful AI analysis is persisted.** The LLM output (`parsed` overall + 28 rating or 20 topic items, plus `provider`) is stored in MongoDB collection `analysis_results`; raw submissions, evidence packs, analytics, and the sheet are not persisted.
+- MongoDB creates a TTL index on `expiresAt` (`expireAfterSeconds: 0`), so expired entries are removed automatically. The backend also checks `expiresAt` on read, so an entry is never served after its TTL even if MongoDB's background TTL monitor has not deleted it yet.
+
+#### Deterministic cache key and data fingerprint
+
+The cache key is a SHA-256 hex digest of:
+
+```text
+mode + user + tutor + dataFingerprint + promptVersion + engineVersion + modelSignature
+```
+
+- `mode` is `epsilon` or `delta`; handles are lowercased.
+- `dataFingerprint` is a SHA-256 hash of the inputs that can change the analysis:
+  - user profile fields (`user`, rating, max rating, rank, max rank, country, organisation)
+  - each user's submission count, latest submission ID, and latest submission timestamp
+  - contest rating history length, latest contest ID, timestamp, and new rating
+  - total problems in the problemset snapshot
+- The fingerprint deliberately **excludes wall-clock timestamps** such as `evidence.generatedAt` and "days since activity" derived from `Date.now()`. Unchanged Codeforces history therefore keeps the same key, while a new submission, rating change, profile change, or problemset refresh that changes the problem count produces a new key.
+- `promptVersion` is exported by each prompt module (`epsilon-prompt-v1` / `delta-prompt-v1`). Bump it whenever the prompt or output contract changes.
+- `engineVersion` is the evidence engine version (`skill-v1`) from the evidence payload.
+- `modelSignature` includes the configured provider order, model IDs, and Groq reasoning effort (`getAnalysisConfigSignature()`), so changing `GROQ_MODEL`, `GEMINI_MODEL`, `AI_PROVIDER_ORDER`, or `GROQ_REASONING_EFFORT` invalidates cached results automatically.
+
+The readable components are hashed into a fixed 64-character hex key, so arbitrary handle characters can never create unsafe MongoDB keys. The original metadata is stored alongside the document for debugging.
+
+Stored document shape:
+
+```js
+{
+  _id: "<sha256 cache key>",
+  mode: "epsilon",
+  user: "alice",
+  tutor: "bob",
+  dataFingerprint: "<32-char sha256 prefix>",
+  promptVersion: "epsilon-prompt-v1",
+  engineVersion: "skill-v1",
+  modelSignature: "groq:openai/gpt-oss-120b:low|gemini:gemini-3.8-flash",
+  parsed: [/* overall string + 28 or 20 item objects */],
+  provider: "groq",
+  updatedAt: Date,
+  expiresAt: Date
+}
+```
+
+#### Cache-aware base response
+
+1. The base sheet endpoint computes the sheet, analytics, recommendations, and data fingerprint.
+2. It builds the deterministic key and checks the two-level analysis cache (L1 memory, then MongoDB L2).
+3. **Hit:** the base response includes `analysis: { parsed, aiProvider, cached: true }` and `analysisPending: false`. The frontend renders the complete dashboard immediately and does not call `/analysis`.
+4. **Miss:** the base response returns `analytics` and `recommendedProblems` immediately with `analysisPending: true` and `analysis: null`. The frontend renders analytics right away and calls `/analysis` for the prose.
+
+#### Server-side single-flight deduplication
+
+`getOrGenerateAnalysis()` wraps generation in a keyed in-flight map (`createSingleFlight()`). If two tabs, a double-click, or React StrictMode trigger the same analysis key at the same time:
+
+- only the first request calls Groq/Gemini;
+- all concurrent requests await the same promise and receive the same result;
+- failed tasks are removed from the in-flight map and are never cached, so a later retry can run;
+- successful results are written to both L1 and L2 after generation.
+
+The frontend also keeps a module-level `analysisRequests` map keyed by analysis endpoint + `sheetId` to prevent duplicate browser requests while a sheet is open.
+
+#### Failure and fallback behaviour
+
+- A provider failure is **never cached** and never overwrites an existing successful cache entry.
+- If a matching valid cache entry already exists, it is returned before any provider is called, so a later provider outage does not break a cached sheet.
+- When there is no valid entry for the current fingerprint and every configured provider fails, the endpoint returns the normal AI-unavailable error (`502`/`503`) instead of fabricated or stale analysis. Analytics remain visible because they were already delivered with the base sheet.
+- Cache storage is best-effort: if MongoDB is disconnected or a cache read/write fails, the error is logged and the request continues using L1 memory (or treats it as a cache miss). The cache layer never fails a user request.
+- MongoDB is shared across backend instances, so multiple instances share L2. For very high multi-instance traffic, Redis can replace the L2 adapter without changing routes or cache keys.
+
+### 5.10 AI-generated analysis
 
 The backend uses a small provider chain implemented in `backend/services/aiAnalysis.js`:
 
@@ -527,13 +618,14 @@ For DELTA, each item uses a `topic` key instead of `rating`. The service strips 
 
 Both providers are called with JSON output mode enabled (`response_format` for Groq, `responseMimeType` for Gemini) to reduce malformed responses. Groq requests use the GPT-OSS reasoning controls (`reasoning_effort: low` by default, reasoning hidden from the response) and a 4,096-token completion budget. Low is deliberate: on the on-demand 8k-token-per-minute tier, the completion budget is part of the TPM check, and `medium` reasoning can exhaust the completion budget on a full 28-band report before valid JSON is emitted (Groq returns `json_validate_failed`). Keeping the prompt near 3.9k tokens and reasoning low leaves room for the full report. If Groq still rejects the JSON, the provider layer retries once with `low` reasoning and without `response_format` before falling back to Gemini. Transient HTTP errors (`429`, `500`, `502`, `503`, `504`) and network failures also get one automatic retry; `429` responses honour Groq's `retry-after` window (up to 30 seconds) so a second analysis within the same rate-limit minute can still succeed, while other transient errors retry after one second. Timeouts and client errors do not retry. Each provider request times out after 30 seconds, and the frontend aborts the analysis request after 80 seconds so the UI always reaches an error state instead of loading forever. The route responses also include an `aiProvider` field (`"groq"` or `"gemini"`) so the active provider is visible while debugging.
 
-### 5.10 Provider failover and data-absence notes
+### 5.11 Provider failover and data-absence notes
 
 There is **no rule-based or hard-coded analysis fallback**. For each `/analysis` request:
 
-1. Groq is tried first when `GROQ_API_KEY` is configured.
-2. If Groq is missing, fails, times out, or returns invalid/unusable JSON, Gemini is tried with the same prompt.
-3. If every configured provider fails, the analysis endpoint returns `type: 4` with HTTP `502`, or HTTP `503` when no provider key is configured. The sheet page shows the error message from the response with a retry action while the practice problem grid remains available.
+1. The backend first checks the persistent analysis cache using the deterministic key for the current data fingerprint, prompt version, engine version, and model configuration. On a cache hit the cached result is returned immediately and no provider is called.
+2. On a cache miss, the single-flight map ensures only one generation runs per key. Groq is tried first when `GROQ_API_KEY` is configured.
+3. If Groq is missing, fails, times out, or returns invalid/unusable JSON, Gemini is tried with the same prompt.
+4. If every configured provider fails, the analysis endpoint returns `type: 4` with HTTP `502`, or HTTP `503` when no provider key is configured. Failed generations are not cached. The sheet page shows the error message from the response with a retry action while the analytics panel and practice problem grid remain available.
 
 The AI is required to cover every analysed rating (`800`–`3500`, 28 entries) or every topic (20 entries). After parsing, the backend maps the model's items back onto that fixed order.
 
@@ -552,18 +644,21 @@ The normaliser also checks answer length. If more than half of the evidence-back
 
 These notes are factual placeholders, not generated conclusions. All actual analytical prose comes from the configured AI provider.
 
-### 5.11 Usage counters
+### 5.12 Usage counters
 
-After a successful analysis, the backend increments a counter in MongoDB:
+After a successful provider generation, the backend increments a counter in MongoDB:
 
 - `epsilon_count` for EPSILON
 - `delta_count` for DELTA
 
-The operation is an upserted `$inc`, so the collection is created automatically on first use.
+The operation is an upserted `$inc`, so the collection is created automatically on first use. The counter is incremented inside the single-flight generation task, so it counts actual provider generations once each. Served-from-cache results do not increment it.
 
-No per-user analysis is saved. The counters are the only writes to MongoDB in the current codebase.
+MongoDB writes in the current codebase are:
 
-### 5.12 Edge cases and how they behave
+- aggregate usage counters (`epsilon_count`, `delta_count`);
+- cached final AI analyses in `analysis_results` with a 24-hour TTL index and deterministic key. This is a temporary cache, not a saved-report or user-history feature.
+
+### 5.13 Edge cases and how they behave
 
 | Situation | Behaviour |
 |---|---|
@@ -576,13 +671,19 @@ No per-user analysis is saved. The counters are the only writes to MongoDB in th
 | A problem has multiple tags | It appears in every matching DELTA topic |
 | A problem is unrated | It is skipped entirely |
 | The Codeforces API is down or rate-limits the server | The request fails with a generic error response |
-| Groq or Gemini returns malformed JSON | That provider is treated as failed; the other provider is tried. If both fail, the analysis endpoint returns `type: 4` |
+| Matching cached AI analysis exists for the current data | Base response embeds it with `analysisPending: false`; no `/analysis` call and no provider call are made |
+| No matching cached analysis exists | Base response returns `analysisPending: true`; analytics render immediately and the frontend calls `/analysis` |
+| Two identical `/analysis` requests arrive concurrently | Server-side single-flight returns the same in-flight promise, so only one provider generation runs |
+| New submission, rating change, profile change, or prompt/model change | `dataFingerprint` / version / model signature changes, producing a new key and a fresh analysis |
+| Cached analysis TTL expires | Entry is ignored and removed by TTL; the next request regenerates it on cache miss |
+| MongoDB is unavailable or cache read/write fails | Cache errors are logged; requests continue using L1 memory or treat it as a miss. Counters still fail soft |
+| Groq or Gemini returns malformed JSON | That provider is treated as failed; the other provider is tried. Failed output is never cached. If both fail, the analysis endpoint returns `type: 4` |
 | No AI provider key is configured | The analysis endpoint returns HTTP `503` with a configuration error message |
-| AI analysis fails while the sheet is open | The sheet stays usable; overview, analytics, and advice show an error with a **Try again** action |
-| The sheet page remounts while analysis is loading | The frontend deduplicates the companion request by endpoint + `sheetId`, so React StrictMode does not send duplicate AI requests |
-| The analysis cache entry expires before `/analysis` is called | The analysis endpoint recomputes the prepared sheet context from Codeforces before calling AI |
-| The analysis page is refreshed | React context is cleared and the user is redirected to the details form |
-| More than 5 requests are made in a minute | The API returns HTTP `429` |
+| AI analysis fails while the sheet is open | The sheet stays usable; overview and advice show an error with a **Try again** action, while analytics and the practice problem grid remain visible |
+| The sheet page remounts while analysis is loading | The frontend deduplicates the companion request by endpoint + `sheetId`, and the backend single-flight deduplicates identical analyses, so React StrictMode does not trigger duplicate AI requests |
+| The prepared context cache entry expires before `/analysis` is called | The analysis endpoint recomputes the prepared sheet context from Codeforces before checking the result cache and calling AI |
+| The analysis page is refreshed | React context is cleared and the user is redirected to the details form; resubmitting the same handles can reuse the persistent analysis cache |
+| More than 5 requests are made in a minute | The API returns HTTP `429`; a cached analysis needs only the base request |
 
 ---
 
@@ -612,7 +713,7 @@ Health/landing endpoint.
 
 ### `GET /ratedQuestions/:user/:tutor`
 
-Returns the **EPSILON** (rating-wise) practice sheet immediately, without waiting for AI. This is the fast base request that lets the dashboard open right away.
+Returns the **EPSILON** (rating-wise) practice sheet, deterministic analytics, and ranked recommendations immediately, without waiting for AI. If a cached AI analysis exists for the current data fingerprint, it is embedded in the response too.
 
 **Path parameters:**
 
@@ -621,7 +722,7 @@ Returns the **EPSILON** (rating-wise) practice sheet immediately, without waitin
 | `user` | Codeforces handle of the person being analysed |
 | `tutor` | Codeforces handle used as the benchmark |
 
-**Success response:**
+**Success response (cache miss):**
 
 ```jsonc
 {
@@ -631,6 +732,7 @@ Returns the **EPSILON** (rating-wise) practice sheet immediately, without waitin
   "user": "alice",
   "tutor": "bob",
   "analysisPending": true,
+  "analysis": null,
   "avatar": "https://userpic.codeforces.org/...",
   "userCompleted": 42,
   "total": 120,
@@ -646,22 +748,44 @@ Returns the **EPSILON** (rating-wise) practice sheet immediately, without waitin
         "acceptanceRate": "87.5%"
       }
     ]
+  ],
+  "analytics": {
+    // Same compact evidence summary as /analysis.
+    "version": "skill-v1"
+  },
+  "recommendedProblems": [
+    // Same ranked recommendation shape as /analysis.
   ]
+}
+```
+
+On a cache hit the same response has:
+
+```jsonc
+{
+  "analysisPending": false,
+  "analysis": {
+    "parsed": ["alice, overview...", [/* 28 rating items */]],
+    "aiProvider": "groq",
+    "cached": true
+  }
 }
 ```
 
 **Notes:**
 
 - `sheetId` identifies this generated sheet and is used by the frontend to deduplicate the companion analysis request.
-- `analysisPending: true` tells the client to request `/ratedQuestions/:user/:tutor/analysis`.
-- The backend caches the prepared evidence context in memory for 15 minutes (max 200 entries) so the analysis request does not repeat Codeforces processing on the normal path.
+- `analytics` and `recommendedProblems` are computed deterministically from Codeforces history and arrive with the base sheet, so the analytics panel renders immediately regardless of AI state.
+- `analysisPending: false` with an embedded `analysis` object means the cached AI result was served from L1/L2; the client should not call `/analysis`.
+- `analysisPending: true` with `analysis: null` means the client should request `/ratedQuestions/:user/:tutor/analysis`.
+- The backend caches the prepared evidence context in memory for 15 minutes (max 200 entries) and successfully generated AI analyses in the two-level `analysis_results` cache keyed by mode + handles + data fingerprint + prompt/engine/model versions (24-hour default TTL). Practice sheets themselves are never stored.
 - `ratedArray[r]` contains problems with rating `r * 100`. Each bucket is already sorted so the highest-ranked `recommendedProblems` appear first.
 - `solution` is a Codeforces submission ID, or the string `"NA"` if no accepted submission was found.
 - `acceptanceRate` is a string including the `%` sign.
 
 ### `GET /ratedQuestions/:user/:tutor/analysis`
 
-Generates the **EPSILON** overview, per-rating analysis, analytics summary, and ranked recommendations. This request waits on the AI provider chain.
+Returns the **EPSILON** overview, per-rating analysis, analytics summary, and ranked recommendations. A matching cached result is returned immediately; on a cache miss the request waits on the AI provider chain, with concurrent identical requests deduplicated server-side.
 
 **Path parameters:** same as above.
 
@@ -673,6 +797,7 @@ Generates the **EPSILON** overview, per-rating analysis, analytics summary, and 
   "status": "analysis",
   "sheetId": "f0d9d7f4-6b9e-4d4a-9f0f-4a3f1d7c2b11",
   "aiProvider": "groq",
+  "cached": false,
   "parsed": [
     "alice, your problem-solving data has been compiled...",
     [
@@ -724,18 +849,21 @@ Generates the **EPSILON** overview, per-rating analysis, analytics summary, and 
 - `parsed[0]` is the overall assessment.
 - `parsed[1][0]` is the analysis for 800, `parsed[1][1]` for 900, and so on through 3500.
 - `aiProvider` is `"groq"` or `"gemini"` and identifies which provider produced the analysis.
+- `cached` is `true` when the result came from the persistent L1/L2 cache without calling a provider, and `false` when this request generated a new result. Cache hits are instant and return the same `parsed`/`aiProvider`.
 - `recommendedProblems` is the ranked list produced by the evidence engine. It contains the predicted solve probability, tutor effort, global solve count, and a short reason for each recommendation.
 - `analytics` is the compact, UI-ready summary of the evidence engine used by the frontend analytics panel. It contains `player`, `skill`, `momentum`, `failureModes`, `topicSignals`, `ratingBands`, `tutor`, `ratingHistory`, `language`, `recommendedProblems`, and `dataQuality`. It is `null` only if evidence computation failed.
-- If the prepared context is missing or expired, this endpoint recomputes it before calling AI.
-- If every configured AI provider fails, this endpoint returns HTTP `502` (`type: 4`) or HTTP `503` when no provider key is configured.
+- The deterministic cache key includes mode, lowercased handles, data fingerprint, prompt version, engine version, and model signature. A changed Codeforces history, prompt, engine, or model produces a different key.
+- If the prepared context is missing or expired, this endpoint recomputes it from Codeforces before checking the analysis cache and calling AI.
+- Concurrent identical requests are deduplicated by an in-process single-flight map, so only one provider generation runs per key.
+- Failed provider calls are never cached. If every configured AI provider fails, this endpoint returns HTTP `502` (`type: 4`) or HTTP `503` when no provider key is configured.
 
 ### `GET /topicWiseCF/:user/:tutor`
 
-Returns the **DELTA** (topic-wise) practice sheet immediately, without waiting for AI.
+Returns the **DELTA** (topic-wise) practice sheet, deterministic analytics, and ranked recommendations immediately, without waiting for AI. If a cached AI analysis exists for the current data fingerprint, it is embedded too.
 
 **Path parameters:** same as above.
 
-**Success response:**
+**Success response (cache miss):**
 
 ```jsonc
 {
@@ -745,6 +873,7 @@ Returns the **DELTA** (topic-wise) practice sheet immediately, without waiting f
   "user": "alice",
   "tutor": "bob",
   "analysisPending": true,
+  "analysis": null,
   "avatar": "https://userpic.codeforces.org/...",
   "userCompleted": 42,
   "total": 120,
@@ -761,18 +890,25 @@ Returns the **DELTA** (topic-wise) practice sheet immediately, without waiting f
         "acceptanceRate": "66.67%"
       }
     ]
-  ]
+  ],
+  "analytics": {
+    "version": "skill-v1"
+  },
+  "recommendedProblems": []
 }
 ```
+
+On a cache hit, `analysisPending` is `false` and `analysis` contains `{ parsed, aiProvider, cached: true }` exactly as in the EPSILON base response.
 
 **Notes:**
 
 - `questionArray[i]` contains problems for topic `i`. Each bucket is already sorted so the highest-ranked `recommendedProblems` appear first.
 - A problem can appear in multiple topic arrays if it has multiple tags.
+- `analytics`, `recommendedProblems`, caching, and `analysisPending` behave the same way as in the EPSILON base endpoint.
 
 ### `GET /topicWiseCF/:user/:tutor/analysis`
 
-Generates the **DELTA** overview, per-topic analysis, analytics summary, and ranked recommendations.
+Returns the **DELTA** overview, per-topic analysis, analytics summary, and ranked recommendations. Cache hits are instant; cache misses call the provider chain with the same single-flight deduplication as EPSILON.
 
 **Path parameters:** same as above.
 
@@ -784,6 +920,7 @@ Generates the **DELTA** overview, per-topic analysis, analytics summary, and ran
   "status": "analysis",
   "sheetId": "7a5c2f80-3e9d-41c1-9b52-0b0f7a4b6e21",
   "aiProvider": "gemini",
+  "cached": false,
   "parsed": [
     "alice, here is a structured evaluation...",
     [
@@ -826,8 +963,8 @@ Generates the **DELTA** overview, per-topic analysis, analytics summary, and ran
 **Notes:**
 
 - `parsed[1]` is index-aligned with the 20-topic list.
-- `recommendedProblems` has the same shape as in the EPSILON analysis response.
-- `analytics` has the same shape as in the EPSILON analysis response.
+- `cached`, `recommendedProblems`, and `analytics` have the same meanings and shapes as in the EPSILON analysis response.
+- The cache key includes mode `delta`, so EPSILON and DELTA results never collide even for the same handles and data fingerprint.
 
 ### Error responses
 
@@ -866,9 +1003,9 @@ Common causes:
 
 - Invalid or non-existent Codeforces handle.
 - Codeforces API rate limiting or downtime.
-- Every configured AI provider failing, timing out, or returning unusable JSON.
+- Every configured AI provider failing, timing out, or returning unusable JSON (on a cache miss).
 - No AI provider key configured.
-- MongoDB counter failure (logged, but does not normally fail the request).
+- MongoDB counter or analysis-cache failure (logged, but does not normally fail the request; cache reads fall back to L1 memory).
 
 The global rate limiter can also return HTTP `429 Too Many Requests`.
 
@@ -978,7 +1115,10 @@ The data is **in memory only**. Refreshing the analysis page clears the context,
 ┌─────────────────────────────┐
 │     Express 5 backend       │
 │  Route handlers             │
-│  Statistics engine          │
+│  Statistics / evidence      │
+│  Prepared context cache L1  │
+│  Analysis cache L1 + L2     │
+│  Single-flight dedupe       │
 │  AI provider failover       │
 │  express-rate-limit         │
 └───────┬─────────┬───────────┘
@@ -989,14 +1129,16 @@ The data is **in memory only**. Refreshing the analysis page clears the context,
 │ Codeforces API│          │ Groq API (primary)      │
 │ profiles      │          │ Gemini API (fallback)   │
 │ submissions   │          └─────────────────────────┘
+│ rating        │
+│ problemset    │
 └───────────────┘
         │
         ▼
-┌───────────────┐
-│    MongoDB    │
-│ epsilon_count │
-│ delta_count   │
-└───────────────┘
+┌──────────────────────────────┐
+│           MongoDB            │
+│ epsilon_count / delta_count  │
+│ analysis_results (TTL cache) │
+└──────────────────────────────┘
 ```
 
 ### Frontend
@@ -1020,7 +1162,7 @@ The app uses `React.lazy` for page-level code splitting, wrapped in a `Suspense`
 | Node.js | Runtime |
 | Express 5 | HTTP server and routing |
 | Axios | Codeforces API calls |
-| Mongoose | MongoDB connection and counter updates |
+| Mongoose | MongoDB connection, usage counters, persistent analysis cache |
 | Native `fetch` | Groq and Gemini REST calls with timeouts |
 | express-rate-limit | Per-IP throttling |
 | dotenv | Environment variable loading |
@@ -1033,7 +1175,7 @@ The app uses `React.lazy` for page-level code splitting, wrapped in a `Suspense`
 | Codeforces public API | Profile, submission, contest-rating, and problemset metadata |
 | Groq (`openai/gpt-oss-120b` by default) | Primary natural-language analysis |
 | Google Gemini (`gemini-3.8-flash` by default) | Fallback natural-language analysis |
-| MongoDB | Usage counters only |
+| MongoDB | Usage counters and TTL-cached final AI analysis results |
 | Vercel | Frontend hosting (`vercel.json` SPA rewrite) |
 | Render | Backend hosting (default URL, overridable via `VITE_API_URL`) |
 
@@ -1053,12 +1195,14 @@ codeforge/
 │   ├── services/
 │   │   ├── aiAnalysis.js           # Groq → Gemini failover, JSON extraction, errors
 │   │   ├── analysisCache.js        # Short-lived in-memory cache for prepared sheet context
+│   │   ├── analysisResultCache.js  # Fingerprint + L1/Mongo TTL cache + single-flight dedupe
 │   │   ├── analysisEngine.js       # 1PL skill model, topic/rating profiles, recommendations
 │   │   ├── codeforcesData.js       # user.rating + problemset.problems caches
 │   │   └── evidenceFormat.js       # Compact evidence formatting for prompts
 │   ├── test/
 │   │   ├── aiAnalysis.test.js      # Aggregation, normalisation, provider failover
-│   │   └── analysisEngine.test.js  # Outcomes, logistic fit, evidence contract, prompts
+│   │   ├── analysisEngine.test.js  # Outcomes, logistic fit, evidence contract, prompts
+│   │   └── analysisResultCache.test.js # Fingerprints, cache keys, L1/L2, single-flight
 │   └── routes/
 │       ├── ratedQuestions.js       # EPSILON sheet + /analysis routes + rating stats
 │       ├── ratedQuestionsAI.js     # Rating prompt + response normalisation
@@ -1114,7 +1258,7 @@ codeforge/
 - Node.js 20.19+ or 22.12+ (Vite 7 requires a recent Node version; this codebase has been used with Node 22)
 - npm
 - A Groq API key and/or a Google Gemini API key (at least one is required for AI analysis)
-- A MongoDB connection string (only needed for usage counters)
+- A MongoDB connection string (used for usage counters and the shared persistent analysis cache; the in-memory L1 cache still works without it)
 - Internet access to reach the Codeforces API
 
 ### 10.1 Backend
@@ -1155,7 +1299,7 @@ DB CONNECTED Successfully
 Server running on http://localhost:5000
 ```
 
-Run the AI analysis tests (no network or API keys required) with:
+Run the backend tests (no network, API keys, or MongoDB required) with:
 
 ```bash
 npm test
@@ -1240,7 +1384,7 @@ The production output is written to `frontend/dist`.
 
 | Variable | Service | Required | Purpose |
 |---|---|---|---|
-| `DB_CONNECTION` | Backend | Yes, for intended operation | MongoDB connection string for usage counters; counter failures are caught and logged |
+| `DB_CONNECTION` | Backend | Yes, for intended operation | MongoDB connection string for usage counters and the persistent `analysis_results` TTL cache; failures are caught and logged |
 | `GROQ_API_KEY` | Backend | One AI key required | Groq API key; the primary analysis provider |
 | `GEMINI_API_KEY` | Backend | One AI key required | Google Gemini API key; the fallback provider |
 | `AI_API_KEY` | Backend | Optional | Legacy alias for `GEMINI_API_KEY`; `GEMINI_API_KEY` takes precedence |
@@ -1256,6 +1400,8 @@ The production output is written to `frontend/dist`.
 | `SKILL_SOLVE_LAPSE` | Backend | Optional | Lapse/guess floor for the 1PL solve curve, between `0` and `0.1`; defaults to `0.02` |
 | `PROBLEMSET_CACHE_TTL_MS` | Backend | Optional | `problemset.problems` cache TTL; defaults to 6 hours |
 | `RATING_CACHE_TTL_MS` | Backend | Optional | `user.rating` cache TTL; defaults to 10 minutes |
+| `ANALYSIS_RESULT_TTL_MS` | Backend | Optional | TTL for persisted final AI analyses in memory and MongoDB; defaults to 24 hours (`86400000`) |
+| `ANALYSIS_RESULT_MEMORY_ENTRIES` | Backend | Optional | Maximum L1 in-memory analysis entries per process; defaults to `500` |
 | `PORT` | Backend | Recommended | HTTP port; defaults to `5000` locally |
 | `FRONTEND_ORIGIN` | Backend | Optional | Single frontend origin allowed by CORS; defaults to `http://localhost:5173` |
 | `VITE_API_URL` | Frontend | Optional | Backend API base URL; set in `frontend/.env` locally and in the Vercel project in production |
@@ -1264,37 +1410,48 @@ Local environment templates are provided at `backend/.env.example` and `frontend
 
 ### Performance characteristics
 
-A sheet generation now uses two requests:
-
 **Base sheet request** (`GET /ratedQuestions/:user/:tutor` or `/topicWiseCF/:user/:tutor`):
 
 - 1 Codeforces `user.info` request (both handles).
-- 2 Codeforces `user.status` requests (one per handle).
+- 2 Codeforces `user.status` requests (one per handle; always live so the data fingerprint reflects the latest submissions).
 - 1 Codeforces `user.rating` request for the analysed user (cached 10 minutes).
 - 1 Codeforces `problemset.problems` request behind a 6-hour cache.
-- One in-memory evidence build: problem states, a logistic skill fit, topic/rating profiles, and recommendation ranking.
-- Stores the prepared context in the short-lived analysis cache and returns the practice sheet immediately.
+- One in-memory evidence build: problem states, a logistic skill fit, topic/rating profiles, analytics, recommendations, and a data fingerprint.
+- One deterministic analysis-cache lookup (L1 memory, then MongoDB L2 if needed).
+- Stores the prepared context in the 15-minute in-memory cache and returns the practice sheet, analytics, recommendations, and — on a cache hit — the cached analysis immediately.
 
 **Companion analysis request** (`GET .../analysis`):
 
 - Reads the prepared context from the 15-minute in-memory cache (recomputing only if the entry is missing or expired).
-- 1 Groq generation request; if Groq fails, 1 Gemini generation request as fallback.
-- 1 MongoDB counter update.
+- Checks the final analysis cache again; on a hit, returns immediately without contacting any provider.
+- On a miss, runs one single-flight provider generation: 1 Groq request; if Groq fails, 1 Gemini request as fallback.
+- On success, upserts the result into `analysis_results` in MongoDB with `expiresAt` and a TTL index, and increments the usage counter once.
+- Failed generations are not cached.
 
-The generated analysis is **not persisted**. The frontend keeps the analysis request deduplicated for the current sheet in the browser session, and the server keeps the prepared sheet context for 15 minutes (max 200 entries) so the usual base → analysis pair only fetches Codeforces data and builds evidence once. The metadata caches keep `problemset.problems` (a large payload) and `user.rating` from being refetched within their TTLs.
+**Typical request counts**
+
+| Scenario | HTTP requests to backend | LLM calls |
+|---|---|---|
+| First uncached sheet | 2 (base + `/analysis`) | 1 successful generation |
+| Repeat sheet with unchanged Codeforces data | 1 (base only; `analysisPending: false`) | 0 |
+| Same sheet reopened after backend restart | 1 (base loads from MongoDB L2) | 0 |
+| Two concurrent identical `/analysis` calls | 2 | 1 (single-flight) |
+| Codeforces data changed | 2 | 1 (new fingerprint key) |
+
+Practice sheets themselves are **never persisted**; they are regenerated from live Codeforces data on demand. The persistent cache stores only the final AI output and expires it with TTL. Codeforces metadata caches keep `problemset.problems` (a large payload) and `user.rating` from being refetched within their TTLs. `user.status` is intentionally not cached so the fingerprint detects new submissions immediately.
 
 The Codeforces submission request asks for `count=1000000000`, so the response can be large for very active users. The evidence engine caps each logistic fit at `SKILL_MAX_STATES_PER_FIT` states (4000 by default).
 
 ### Rate limiting
 
-The global limit is 5 requests per minute per IP. One sheet generation uses two requests (base sheet + analysis), so under normal use a user can generate two complete sheets per minute before the next request is limited.
+The global limit is 5 requests per minute per IP. An uncached sheet generation uses two requests (base sheet + `/analysis`), so under normal use a user can generate two uncached sheets per minute before the next request is limited. A sheet whose analysis is cached needs only the single base request, so repeated visits fit comfortably inside the limit.
 
 ### Privacy
 
 - Only public Codeforces data is read: handles, ratings, avatars, submissions, verdicts, and tags.
 - No Codeforces password, cookie, or private data is requested.
 - The computed evidence pack and the user/tutor handles are sent to Groq (primary) and, if the primary call fails, Google Gemini (fallback) for analysis.
-- The application does not save per-user reports to MongoDB. It only increments aggregate usage counters.
+- MongoDB stores aggregate usage counters and a temporary cache of the final AI analysis keyed by mode, handles, data fingerprint, prompt/engine/model versions, with a 24-hour TTL by default. Practice sheets, raw submissions, and analytics are not stored in MongoDB, and there is no user account or report history.
 - Server logs may contain AI responses and error details.
 - The app has no authentication, so anyone who can reach the API can use it (subject to rate limiting).
 
@@ -1305,7 +1462,7 @@ The global limit is 5 requests per minute per IP. One sheet generation uses two 
 ### Product limitations
 
 - **Codeforces only.** The repository contains an empty `topicWiseLC.js` placeholder, but there is no working LeetCode integration.
-- **No saved reports.** Results live only in React context. Refreshing the page loses the analysis and redirects to the form.
+- **No saved reports or report history.** The live dashboard lives only in React context, so refreshing the page loses the current view and redirects to the form. The final AI output is cached temporarily in MongoDB by data fingerprint (see [Caching and optimization](#59-caching-and-optimization)), but there is no user-facing archive or shareable report URL.
 - **No accounts or history.** There is no login, saved sheets, or progress tracking over time.
 - **Rated problems only.** Unrated problems are ignored.
 - **Five verdicts in the legacy counters.** The fixed rating/topic counters use five verdicts. The evidence engine records the full verdict mix, but other Codeforces verdicts (for example `SKIPPED`, `PARTIAL`, `HACKED`, or `IDLENESS_LIMIT_EXCEEDED`) are not used as first-class skill signals.
@@ -1320,12 +1477,12 @@ The global limit is 5 requests per minute per IP. One sheet generation uses two 
 
 ### Engineering limitations
 
-- **Limited automated tests.** `backend/test/aiAnalysis.test.js` covers JSON extraction, aggregation, normalisation, and provider failover; `backend/test/analysisEngine.test.js` covers problem outcomes, the logistic fit, the evidence contract, and evidence-grounded prompts. There are no route-level, frontend, or end-to-end tests.
+- **Limited automated tests.** `backend/test/aiAnalysis.test.js` covers JSON extraction, aggregation, normalisation, and provider failover; `backend/test/analysisEngine.test.js` covers problem outcomes, the logistic fit, the evidence contract, and evidence-grounded prompts; `backend/test/analysisResultCache.test.js` covers data fingerprints, versioned cache keys, L1/L2 persistence, graceful DB fallback, single-flight deduplication, and failure behaviour. There are no route-level HTTP integration tests, frontend unit tests, or end-to-end tests.
 - **No CI/CD workflow.** There is no GitHub Actions or equivalent configuration.
 - **Frontend lint is not clean.** `npm run lint` currently reports errors.
 - **No backend linting or formatting configuration.**
 - **No TypeScript or runtime schema validation.**
-- **No full response cache.** `problemset.problems` and `user.rating` are cached in memory, but submission histories and AI output are not cached.
+- **No short-lived Codeforces submission cache.** `problemset.problems`, `user.rating`, and final AI analyses are cached, and prepared evidence is cached for 15 minutes, but `user.status` and `user.info` are fetched live on every base request so the data fingerprint is current. A short TTL cache for `user.status` could be added later if Codeforces latency becomes a bottleneck.
 - **Limited error handling.** Some network or AI parse failures can surface as generic server errors.
 - **No request validation** for Codeforces handle format.
 - **No pagination** for very long problem lists.
@@ -1338,11 +1495,11 @@ The global limit is 5 requests per minute per IP. One sheet generation uses two 
 
 Potential next steps, roughly in priority order:
 
-1. Expand the test suite to cover the statistics engine and API routes.
+1. Expand the test suite with route-level integration tests, frontend tests, and a mocked provider suite.
 2. Add GitHub Actions for lint, build, and tests.
 3. Add request validation and consistent error responses.
-4. Add caching for Codeforces and AI provider responses.
-5. Persist reports and support shareable report links.
+4. Add optional short-lived `user.status` / `user.info` caching and a Redis L2 adapter for high-traffic multi-instance deployments.
+5. Persist reports and support shareable report links (separate from the temporary AI cache).
 6. Add loading skeletons and a proper error boundary.
 7. Extract shared constants (`topicArray`, verdict list, rating bounds) into one module.
 8. Replace the hard-coded top-user snapshot with a live Codeforces leaderboard fetch.
@@ -1388,11 +1545,11 @@ The tutor has no accepted submission for that problem in the fetched history, or
 
 ### Why do I see different results on refresh?
 
-You should not, if the backend data has not changed. However, a page refresh clears the in-memory React context, so you are sent back to the form and must submit again.
+You should not, if both users' Codeforces data and the prompt/model configuration have not changed — the cached AI analysis is keyed by a fingerprint of that data. However, a page refresh clears the in-memory React context, so you are sent back to the form and must submit again; resubmitting the same handles reuses the persistent cache when the fingerprint matches.
 
 ### Why do I get a 429 error?
 
-The backend allows 5 requests per minute per IP across all routes.
+The backend allows 5 requests per minute per IP across all routes. An uncached sheet uses two requests (base + `/analysis`), while a cached sheet needs only the base request.
 
 ### Can I use it on my phone?
 
@@ -1400,7 +1557,7 @@ The layout is responsive: the navbar collapses into a hamburger menu, and the da
 
 ### Is the AI analysis saved?
 
-No. Only aggregate counters (`epsilon_count`, `delta_count`) are stored in MongoDB.
+Not as a permanent user report. The final AI output is cached temporarily in the MongoDB `analysis_results` collection so the same Codeforces history does not trigger another LLM call. The cache entry is keyed by mode, handles, data fingerprint, prompt/engine version, and model signature, and expires automatically via a TTL index (24 hours by default). Practice sheets, raw submissions, and analytics are never stored; only aggregate usage counters and this temporary analysis cache are written to MongoDB.
 
 ---
 

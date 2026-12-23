@@ -64,9 +64,15 @@ export default function RatingWiseRoute({flag}){
         : "";
     const analysisToken = `${analysisKey}::${analysisAttempt}`;
     const missingHandle = Boolean(activeData && (!activeData.user || !activeData.tutor));
+    const embeddedAnalysis = activeData?.analysis;
+    const hasEmbeddedAnalysis = Boolean(
+        embeddedAnalysis?.parsed && activeData?.analysisPending === false
+    );
 
     useEffect(() => {
-        if (!activeData || !activeData.user || !activeData.tutor) return undefined;
+        if (!activeData || !activeData.user || !activeData.tutor || hasEmbeddedAnalysis) {
+            return undefined;
+        }
 
         let cancelled = false;
         requestAnalysis(analysisEndpoint, analysisSheetId)
@@ -86,7 +92,7 @@ export default function RatingWiseRoute({flag}){
         return () => {
             cancelled = true;
         };
-    }, [activeData, analysisEndpoint, analysisSheetId, analysisToken]);
+    }, [activeData, analysisEndpoint, analysisSheetId, analysisToken, hasEmbeddedAnalysis]);
 
     const retryAnalysis = () => {
         if (!analysisEndpoint) return;
@@ -101,15 +107,21 @@ export default function RatingWiseRoute({flag}){
         ? "loading"
         : missingHandle
             ? "error"
-            : currentAnalysis?.status || "loading";
+            : hasEmbeddedAnalysis
+                ? "ready"
+                : currentAnalysis?.status || "loading";
     const analysisError = analysisStatus === "error"
         ? (missingHandle
             ? "The practice sheet is missing a handle, so the analysis could not be requested."
             : analysisState.error)
         : null;
-    const parsed = currentAnalysis?.data?.parsed;
-    const analytics = currentAnalysis?.data?.analytics;
-    const aiProvider = currentAnalysis?.data?.aiProvider;
+    const parsed = hasEmbeddedAnalysis
+        ? embeddedAnalysis.parsed
+        : currentAnalysis?.data?.parsed;
+    // Analytics are deterministic and arrive with the base sheet response, so
+    // they render immediately and never wait on the AI prose request.
+    const analytics = activeData?.analytics || currentAnalysis?.data?.analytics || null;
+    const aiProvider = embeddedAnalysis?.aiProvider || currentAnalysis?.data?.aiProvider;
     const analysis = flag
         ? parsed?.[1]?.[selectedIndex]?.analysis
         : parsed?.[1]?.[selectedTopicIndex]?.analysis;

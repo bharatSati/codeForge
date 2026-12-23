@@ -4,12 +4,19 @@ const axios = require("axios");
 const ai = require("./topicWiseAI");
 const { VERDICTS, TOPICS } = require("../config/analysis");
 const { buildAnalysisEvidence, buildAnalyticsSummary } = require("../services/analysisEngine");
+const { getAnalysisConfigSignature } = require("../services/aiAnalysis");
 const { fetchUserRating, getProblemsetMetadata } = require("../services/codeforcesData");
 const {
     analysisCacheKey,
     getAnalysisCache,
     setAnalysisCache,
 } = require("../services/analysisCache");
+const {
+    buildDataFingerprint,
+    buildAnalysisResultKey,
+    getAnalysisResult,
+    getOrGenerateAnalysis,
+} = require("../services/analysisResultCache");
 const mongoose  = require("mongoose");
 const { randomUUID } = require("crypto");
 
@@ -43,6 +50,31 @@ function createHttpError(statusCode, body) {
 function sendRouteError(res, error, fallbackStatus = 400) {
     const statusCode = error.statusCode || fallbackStatus;
     return res.status(statusCode).json(error.body || { message: error.message });
+}
+
+function analysisResultContext(user, tutor, prepared) {
+    const promptVersion = ai.PROMPT_VERSION;
+    const engineVersion = prepared.dataForAi?.evidence?.version || "legacy";
+    const modelSignature = getAnalysisConfigSignature();
+    const key = buildAnalysisResultKey({
+        mode: "delta",
+        user,
+        tutor,
+        dataFingerprint: prepared.dataFingerprint,
+        promptVersion,
+        engineVersion,
+        modelSignature,
+    });
+    const meta = {
+        mode: "delta",
+        user,
+        tutor,
+        dataFingerprint: prepared.dataFingerprint,
+        promptVersion,
+        engineVersion,
+        modelSignature,
+    };
+    return { key, meta };
 }
 
 /**
@@ -85,6 +117,13 @@ async function prepareTopicSheet(user, tutor) {
 
     const userData = userRawData.data.result;
     const tutorData = tutorRawData.data.result;
+    const dataFingerprint = buildDataFingerprint({
+        userProfileData,
+        userData,
+        tutorData,
+        userRatingHistory,
+        problemsetMetadata,
+    });
 
     const verdict = VERDICTS;
     const topicArray = TOPICS;
@@ -294,6 +333,7 @@ async function prepareTopicSheet(user, tutor) {
         total,
         questionArray,
         dataForAi,
+        dataFingerprint,
         analytics,
         recommendedProblems,
     };
@@ -316,9 +356,29 @@ router.get("/:user/:tutor/analysis", async (req, res) => {
         }
     }
 
+    const { key, meta } = analysisResultContext(user, tutor, prepared);
     let aiResult;
     try {
-        aiResult = await ai(prepared.dataForAi);
+        aiResult = await getOrGenerateAnalysis({
+            key,
+            meta,
+            generate: async () => {
+                const result = await ai(prepared.dataForAi);
+                try {
+                    await mongoose.connection.db.collection("delta_count").findOneAndUpdate(
+                        {},
+                        { $inc: { count: 1 } },
+                        {
+                            upsert: true,
+                            returnDocument: "after",
+                        }
+                    );
+                } catch (error) {
+                    console.log(error);
+                }
+                return result;
+            },
+        });
     } catch (error) {
         console.error("Topic AI analysis failed:", error.message);
         const statusCode = error.statusCode || 502;
@@ -328,20 +388,7 @@ router.get("/:user/:tutor/analysis", async (req, res) => {
         return res.status(statusCode).json({ type: 4, message });
     }
 
-    const { parsed, provider: aiProvider } = aiResult;
-
-    try {
-        await mongoose.connection.db.collection("delta_count").findOneAndUpdate(
-            {},
-            { $inc: { count: 1 } },
-            {
-                upsert: true,
-                returnDocument: "after",
-            }
-        );
-    } catch (error) {
-        console.log(error);
-    }
+    const { parsed, provider: aiProvider, cached } = aiResult;
 
     res.status(200).json({
         type: 1,
@@ -349,6 +396,7 @@ router.get("/:user/:tutor/analysis", async (req, res) => {
         sheetId: prepared.sheetId,
         parsed,
         aiProvider,
+        cached,
         analytics: prepared.analytics,
         recommendedProblems: prepared.recommendedProblems,
     });
@@ -368,17 +416,30 @@ router.get("/:user/:tutor", async (req, res) => {
 
     setAnalysisCache(analysisCacheKey("delta", user, tutor), prepared);
 
+    const { key } = analysisResultContext(user, tutor, prepared);
+    const cachedResult = await getAnalysisResult(key);
+    const hasCachedAnalysis = Boolean(cachedResult?.parsed);
+
     res.status(200).json({
         type: 1,
         status: "sheet",
         sheetId: prepared.sheetId,
         user: prepared.user,
         tutor: prepared.tutor,
-        analysisPending: true,
+        analysisPending: !hasCachedAnalysis,
+        analysis: hasCachedAnalysis
+            ? {
+                parsed: cachedResult.parsed,
+                aiProvider: cachedResult.provider,
+                cached: true,
+            }
+            : null,
         avatar: prepared.avatar,
         userCompleted: prepared.userCompleted,
         total: prepared.total,
         questionArray: prepared.questionArray,
+        analytics: prepared.analytics,
+        recommendedProblems: prepared.recommendedProblems,
     });
 });
 
