@@ -116,6 +116,10 @@ function isProviderConfigured(provider) {
     return false;
 }
 
+function getConfiguredProviders() {
+    return getProviderOrder().filter(isProviderConfigured);
+}
+
 /**
  * Version the active provider/model configuration for the analysis cache key.
  * Changing provider order, model ID, or Groq reasoning effort invalidates old
@@ -425,8 +429,7 @@ async function generateAnalysis({ prompt, normalise }) {
         throw new AIUnavailableError("AI normaliser is missing", { statusCode: 500 });
     }
 
-    const order = getProviderOrder();
-    const configured = order.filter(isProviderConfigured);
+    const configured = getConfiguredProviders();
 
     if (configured.length === 0) {
         throw new AIUnavailableError(
@@ -480,17 +483,17 @@ function classifyProviderFailure(message) {
     }
     if (/timed out|timeout/i.test(text)) return "timeout";
     if (/safety|recitation|blocked/i.test(text)) return "blocked";
-    if (/HTTP 40[13]\b|invalid[_ ]api[_ ]key|unauthorized|permission denied/i.test(text)) {
+    if (/API_KEY_INVALID|api key (?:is )?(?:not valid|invalid)|invalid[_ ]api[_ ]key|unauthorized|unauthenticated|authentication|permission denied|HTTP 40[13]\b/i.test(text)) {
         return "auth";
     }
-    if (/HTTP 404\b|model.{0,40}(not found|does not exist|not supported)/i.test(text)) {
+    if (/HTTP 404\b|model[_ ]?not[_ ]?found|invalid model|model.{0,50}(?:not found|does not exist|not supported|decommissioned|deprecated)/i.test(text)) {
         return "model";
     }
-    if (/json|empty response|incomplete|finishreason|failed_generation|non-json/i.test(text)) {
+    if (/json|empty response|incomplete|finishreason|failed_generation|non-json|too brief|pattern summary|missing the (?:overall|rating|topic|pattern)|analysis array|response_format/i.test(text)) {
         return "invalid_response";
     }
     if (/HTTP 5\d\d\b|server error|overloaded|unavailable/i.test(text)) return "unavailable";
-    if (/fetch failed|network|econn|enotfound|eai_again|getaddrinfo|socket/i.test(text)) {
+    if (/fetch failed|network|econn|enotfound|eai_again|getaddrinfo|socket|tls|ssl|certificate|terminated|und_err/i.test(text)) {
         return "network";
     }
     return "unknown";
@@ -603,6 +606,7 @@ module.exports = {
     generateAnalysis,
     getAnalysisConfigSignature,
     getAIErrorDetails,
+    getConfiguredProviders,
     // Exported for focused tests / diagnostics.
     extractJsonText,
     parseJsonResponse,

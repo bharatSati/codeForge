@@ -1390,14 +1390,15 @@ Or start it normally (used in production):
 npm start
 ```
 
-The server logs:
+The server logs which providers are active (names only, never keys):
 
 ```text
+AI providers configured: groq
 DB CONNECTED Successfully
 Server running on http://localhost:5000
 ```
 
-Run the offline backend tests (35 tests: 18 AI normalisation/failover, 11 evidence engine, 6 result-cache; no network, API keys, or MongoDB required) with the Node built-in test runner:
+Run the offline backend tests (37 tests: 20 AI normalisation/failover, 11 evidence engine, 6 result-cache; no network, API keys, or MongoDB required) with the Node built-in test runner:
 
 ```bash
 npm test
@@ -1506,6 +1507,12 @@ The production output is written to `frontend/dist`.
 
 Local environment templates are provided at `backend/.env.example` and `frontend/.env.example`.
 
+AI provider troubleshooting:
+
+- Leaving `GROQ_MODEL` or `GEMINI_MODEL` unset is valid; the defaults in the table above are used.
+- Only providers with a non-empty API key are called. A provider appears in an analysis error only if it was actually attempted, so check both `GEMINI_API_KEY` and the legacy `AI_API_KEY` in the backend environment if Gemini is mentioned unexpectedly, and remove stale or placeholder values for providers you do not intend to use.
+- A provider returning HTTP 200 with valid JSON that fails the analysis contract (missing overall/items/pattern summary or too-brief items) is reported as an incomplete or invalid response, not as a provider outage.
+
 ### Performance characteristics
 
 **Base sheet request** (`GET /ratedQuestions/:user/:tutor` or `/topicWiseCF/:user/:tutor`):
@@ -1576,7 +1583,7 @@ The global limit is 5 requests per minute per IP. An uncached sheet generation u
 
 ### Engineering limitations
 
-- **Limited automated tests.** There are 35 offline tests run by `node --test`: `backend/test/aiAnalysis.test.js` (18 tests covering JSON extraction, aggregation, normalisation, and provider failover), `backend/test/analysisEngine.test.js` (11 tests covering problem outcomes, the logistic fit, the evidence contract, and evidence-grounded prompts), and `backend/test/analysisResultCache.test.js` (6 tests covering data fingerprints, versioned cache keys, L1/L2 persistence, graceful DB fallback, single-flight deduplication, and failure behaviour). There are no route-level HTTP integration tests, frontend unit tests, or end-to-end tests.
+- **Limited automated tests.** There are 37 offline tests run by `node --test`: `backend/test/aiAnalysis.test.js` (20 tests covering JSON extraction, aggregation, normalisation, provider failover, and safe error reporting), `backend/test/analysisEngine.test.js` (11 tests covering problem outcomes, the logistic fit, the evidence contract, and evidence-grounded prompts), and `backend/test/analysisResultCache.test.js` (6 tests covering data fingerprints, versioned cache keys, L1/L2 persistence, graceful DB fallback, single-flight deduplication, and failure behaviour). There are no route-level HTTP integration tests, frontend unit tests, or end-to-end tests.
 - **No CI/CD workflow.** There is no GitHub Actions or equivalent configuration.
 - **Frontend lint is not clean.** `npm run lint` currently reports exactly two errors — `react-refresh/only-export-components` in `frontend/src/context/ratedDataContext.jsx` and `frontend/src/context/topicDataContext.jsx`. Targeted ESLint on other changed files passes.
 - **No backend linting or formatting configuration.**

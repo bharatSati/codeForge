@@ -8,10 +8,15 @@ const rateLimit = require("express-rate-limit");
 const ratedQuestions = require("./routes/ratedQuestions");
 const topicWiseCF = require("./routes/topicWiseCF");
 const topicWiseLC = require("./routes/topicWiseLC");
+const { getConfiguredProviders } = require("./services/aiAnalysis");
 
 const port = process.env.PORT || 5000;
 
 const frontendOrigin = process.env.FRONTEND_ORIGIN || "http://localhost:5173";
+const configuredAIProviders = getConfiguredProviders();
+console.log(
+    `AI providers configured: ${configuredAIProviders.length ? configuredAIProviders.join(", ") : "none"}`
+);
 
 mongoose.connect(process.env.DB_CONNECTION)
     .then(() => console.log("DB CONNECTED Successfully"))

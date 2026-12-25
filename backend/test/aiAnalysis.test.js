@@ -6,6 +6,7 @@ const {
     parseJsonResponse,
     generateAnalysis,
     getAIErrorDetails,
+    getConfiguredProviders,
     AIUnavailableError,
 } = require("../services/aiAnalysis");
 const { TOPICS, ANALYSED_RATINGS } = require("../config/analysis");
@@ -520,6 +521,89 @@ test("invalid provider output and auth failures are described clearly", () => {
     );
     assert.match(auth.message, /Groq's API key was rejected/);
     assert.match(auth.message, /Check the server's AI provider settings/);
+});
+
+test("validation failures and rejected Gemini keys are described clearly", () => {
+    const details = getAIErrorDetails(
+        new AIUnavailableError("All configured AI providers failed.", {
+            code: "AI_PROVIDERS_FAILED",
+            statusCode: 502,
+            providerErrors: [
+                { provider: "groq", message: "AI response is too brief: 5/8 rating band analyses are under 45 words" },
+                { provider: "gemini", message: "Gemini HTTP 400: API_KEY_INVALID" },
+            ],
+        })
+    );
+    assert.match(details.message, /Groq returned an incomplete or invalid response/);
+    assert.match(details.message, /Gemini's API key was rejected/);
+    assert.match(details.message, /Check the server's AI provider settings/);
+    assert.doesNotMatch(details.message, /unexpected error/);
+    assert.doesNotMatch(details.message, /HTTP 400/);
+
+    const model = getAIErrorDetails(
+        new AIUnavailableError("All configured AI providers failed.", {
+            code: "AI_PROVIDERS_FAILED",
+            statusCode: 502,
+            providerErrors: [
+                { provider: "groq", message: "Groq HTTP 400: model_decommissioned" },
+            ],
+        })
+    );
+    assert.match(model.message, /Groq could not find its configured model/);
+});
+
+test("an unconfigured Gemini key is skipped and never reported", async (t) => {
+    const originalFetch = global.fetch;
+    t.after(() => {
+        global.fetch = originalFetch;
+        delete process.env.GROQ_API_KEY;
+        delete process.env.GEMINI_API_KEY;
+        delete process.env.AI_API_KEY;
+        delete process.env.AI_PROVIDER_ORDER;
+    });
+
+    process.env.GROQ_API_KEY = "test-groq-key";
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.AI_API_KEY;
+    delete process.env.AI_PROVIDER_ORDER;
+
+    assert.deepEqual(getConfiguredProviders(), ["groq"]);
+
+    const calls = [];
+    global.fetch = async (url) => {
+        calls.push(url);
+        return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({
+                choices: [{
+                    message: {
+                        content: JSON.stringify({
+                            overall: "alice, the model omitted the rating analysis array.",
+                        }),
+                    },
+                }],
+            }),
+        };
+    };
+
+    await assert.rejects(
+        () => generateAnalysis({
+            prompt: "Return JSON.",
+            normalise: ratedAI.normaliseRatingAnalysis,
+        }),
+        (error) => {
+            assert.ok(error instanceof AIUnavailableError);
+            assert.equal(error.providerErrors.length, 1);
+            assert.equal(error.providerErrors[0].provider, "groq");
+            const details = getAIErrorDetails(error);
+            assert.match(details.message, /Groq returned an incomplete or invalid response/);
+            assert.doesNotMatch(details.message, /Gemini/);
+            return true;
+        }
+    );
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /api\.groq\.com/);
 });
 
 test("all providers failing surfaces an error instead of fabricated analysis", async (t) => {
