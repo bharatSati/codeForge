@@ -471,25 +471,20 @@ function AnalyticsLoading() {
     );
 }
 
-function AnalyticsError({ error, onRetry }) {
+function AnalyticsError() {
     return (
         <section className="analyticsPanel analyticsPanelError" aria-labelledby="analytics-heading">
             <header className="analyticsHeader">
                 <h2 id="analytics-heading" className="analyticsHeading">Performance profile</h2>
                 <p className="analyticsMeta">Analytics unavailable</p>
             </header>
-            <div className="analyticsError" role="alert">
+            <div className="analyticsError" role="status">
                 <div className="analyticsErrorCopy">
-                    <p className="analyticsErrorTitle">Could not generate analytics</p>
+                    <p className="analyticsErrorTitle">Performance analytics unavailable</p>
                     <p className="analyticsErrorMessage">
-                        {error || "AI analysis is temporarily unavailable. Please try again in a moment."}
+                        The performance analytics could not be loaded for this sheet. Use the retry action under Analysis below.
                     </p>
                 </div>
-                {onRetry ? (
-                    <button type="button" className="analyticsRetry" onClick={onRetry}>
-                        Try again
-                    </button>
-                ) : null}
             </div>
         </section>
     );
@@ -498,14 +493,12 @@ function AnalyticsError({ error, onRetry }) {
 export default function AnalyticsPanel({
     analytics,
     status = "ready",
-    error,
-    onRetry,
 }) {
     // Analytics are computed from Codeforces history and arrive with the base
     // sheet. Only fall back to loading/error UI when there is no data to show.
     if (!analytics) {
         if (status === "loading") return <AnalyticsLoading />;
-        if (status === "error") return <AnalyticsError error={error} onRetry={onRetry} />;
+        if (status === "error") return <AnalyticsError />;
         return null;
     }
 

@@ -204,31 +204,6 @@
     overflow-wrap: anywhere;
 }
 
-.analyticsRetry{
-    flex: none;
-    padding: 8px 14px;
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    background-color: transparent;
-    font-family: "Inter", sans-serif;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text);
-    transition:
-        border-color 0.18s ease,
-        color 0.18s ease,
-        background-color 0.18s ease;
-}
-
-.analyticsRetry:hover,
-.analyticsRetry:focus-visible{
-    border-color: var(--red);
-    color: var(--red);
-    background-color: rgba(var(--red-rgb), 0.07);
-}
-
 .analyticsPanel ::selection{
     background-color: rgba(var(--red-rgb), 0.28);
 }

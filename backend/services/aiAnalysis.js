@@ -460,10 +460,149 @@ async function generateAnalysis({ prompt, normalise }) {
     );
 }
 
+const PROVIDER_LABELS = {
+    groq: "Groq",
+    gemini: "Gemini",
+};
+
+function providerDisplayName(provider) {
+    const key = String(provider || "").trim().toLowerCase();
+    if (PROVIDER_LABELS[key]) return PROVIDER_LABELS[key];
+    if (!key) return "AI provider";
+    return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+function classifyProviderFailure(message) {
+    const text = String(message || "");
+    if (/not configured/i.test(text)) return "not_configured";
+    if (/429|rate[_ -]?limit|too many requests|quota|tokens per minute|\bTPM\b/i.test(text)) {
+        return "rate_limit";
+    }
+    if (/timed out|timeout/i.test(text)) return "timeout";
+    if (/safety|recitation|blocked/i.test(text)) return "blocked";
+    if (/HTTP 40[13]\b|invalid[_ ]api[_ ]key|unauthorized|permission denied/i.test(text)) {
+        return "auth";
+    }
+    if (/HTTP 404\b|model.{0,40}(not found|does not exist|not supported)/i.test(text)) {
+        return "model";
+    }
+    if (/json|empty response|incomplete|finishreason|failed_generation|non-json/i.test(text)) {
+        return "invalid_response";
+    }
+    if (/HTTP 5\d\d\b|server error|overloaded|unavailable/i.test(text)) return "unavailable";
+    if (/fetch failed|network|econn|enotfound|eai_again|getaddrinfo|socket/i.test(text)) {
+        return "network";
+    }
+    return "unknown";
+}
+
+function describeProviderFailure(provider, message) {
+    const label = providerDisplayName(provider);
+    const kind = classifyProviderFailure(message);
+
+    switch (kind) {
+        case "not_configured":
+            return `${label} has no API key configured`;
+        case "rate_limit":
+            return `${label} hit its rate limit`;
+        case "timeout":
+            return `${label} timed out`;
+        case "auth":
+            return `${label}'s API key was rejected`;
+        case "model":
+            return `${label} could not find its configured model`;
+        case "invalid_response":
+            return `${label} returned an incomplete or invalid response`;
+        case "blocked":
+            return `${label} blocked the response`;
+        case "unavailable":
+            return `${label} is temporarily unavailable`;
+        case "network":
+            return `${label} could not be reached`;
+        default: {
+            const statusMatch = String(message || "").match(/HTTP (\d{3})/i);
+            return statusMatch
+                ? `${label} returned an HTTP ${statusMatch[1]} error`
+                : `${label} returned an unexpected error`;
+        }
+    }
+}
+
+function joinProviderFailures(parts) {
+    if (parts.length === 1) return parts[0];
+    if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
+    return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * Convert provider failures into a short, user-facing reason without exposing
+ * raw provider responses, prompts, or credentials. Routes include this message
+ * in their JSON error response so the sheet can explain why generation failed.
+ */
+function getAIErrorDetails(error) {
+    const code = error?.code || "AI_UNAVAILABLE";
+    const statusCode = error?.statusCode || (code === "AI_NOT_CONFIGURED" ? 503 : 502);
+
+    if (code === "AI_NOT_CONFIGURED") {
+        return {
+            statusCode: 503,
+            code,
+            message: "Report generation is not configured on the server. Add GROQ_API_KEY or GEMINI_API_KEY to the backend environment and restart the server.",
+        };
+    }
+
+    const providerErrors = Array.isArray(error?.providerErrors) ? error.providerErrors : [];
+    if (providerErrors.length > 0) {
+        const parts = providerErrors.map(({ provider, message }) => (
+            describeProviderFailure(provider, message)
+        ));
+        const kinds = providerErrors.map(({ message }) => classifyProviderFailure(message));
+        const configKinds = new Set(["not_configured", "auth", "model"]);
+        const hasConfigIssue = kinds.some((kind) => configKinds.has(kind));
+        const allConfigIssues = kinds.every((kind) => configKinds.has(kind));
+        const transientIssue = kinds.some((kind) => (
+            kind === "rate_limit"
+            || kind === "timeout"
+            || kind === "unavailable"
+            || kind === "network"
+        ));
+
+        let hint = "Try again; if it keeps failing, check the AI provider status.";
+        if (allConfigIssues) {
+            hint = "Check the server's AI provider settings before trying again.";
+        } else if (hasConfigIssue) {
+            hint = "Check the server's AI provider settings, then try again.";
+        } else if (transientIssue) {
+            hint = "Wait a moment before trying again.";
+        }
+
+        return {
+            statusCode,
+            code,
+            message: `${joinProviderFailures(parts)}. ${hint}`,
+        };
+    }
+
+    if (error?.message === "AI prompt is empty") {
+        return {
+            statusCode: 500,
+            code,
+            message: "The server could not build the report request because its analysis evidence was empty.",
+        };
+    }
+
+    return {
+        statusCode,
+        code,
+        message: "The server could not generate the report because of an unexpected AI service error. Check the backend logs for details.",
+    };
+}
+
 module.exports = {
     AIUnavailableError,
     generateAnalysis,
     getAnalysisConfigSignature,
+    getAIErrorDetails,
     // Exported for focused tests / diagnostics.
     extractJsonText,
     parseJsonResponse,

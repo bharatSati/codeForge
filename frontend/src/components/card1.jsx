@@ -34,7 +34,7 @@ export default function Card1({content , avatar , user , label , status = "ready
                     </div>
                 ) : isError ? (
                     <p className="card1Message card1MessageMuted">
-                        The overview could not be generated right now. Try generating the analysis again below.
+                        Overview unavailable — report generation failed. The reason and retry option are shown under Analysis below.
                     </p>
                 ) : paragraphs.length ? (
                     <div className="card1Message">

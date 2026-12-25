@@ -4,7 +4,10 @@ const axios = require("axios");
 const ai = require("./ratedQuestionsAI");
 const { VERDICTS } = require("../config/analysis");
 const { buildAnalysisEvidence, buildAnalyticsSummary } = require("../services/analysisEngine");
-const { getAnalysisConfigSignature } = require("../services/aiAnalysis");
+const {
+    getAIErrorDetails,
+    getAnalysisConfigSignature,
+} = require("../services/aiAnalysis");
 const { fetchUserRating, getProblemsetMetadata } = require("../services/codeforcesData");
 const {
     analysisCacheKey,
@@ -365,11 +368,8 @@ router.get("/:user/:tutor/analysis", async (req, res) => {
         });
     } catch (error) {
         console.error("Rated AI analysis failed:", error.message);
-        const statusCode = error.statusCode || 502;
-        const message = statusCode === 503
-            ? "AI analysis is not configured on this server yet."
-            : "AI analysis is temporarily unavailable. Please try again in a moment.";
-        return res.status(statusCode).json({ type: 4, message });
+        const { statusCode, code, message } = getAIErrorDetails(error);
+        return res.status(statusCode).json({ type: 4, code, message });
     }
 
     const { parsed, provider: aiProvider, cached } = aiResult;

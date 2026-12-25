@@ -196,7 +196,7 @@ The sheet opens as soon as the practice-sheet request finishes. The base sheet r
 
 - If the backend has a cached AI analysis for the current data fingerprint, the base response includes it directly (`analysisPending: false`) and the dashboard shows the overview and advice immediately with no second request.
 - On a cache miss, the profile overview and advice box show a subtle loading state (skeletons and an indeterminate progress bar) while the frontend requests the companion `/analysis` endpoint. The analytics panel stays visible because it does not depend on the AI request.
-- If every configured AI provider fails, the overview and advice show the error message with a **Try again** button; the analytics panel and practice problem grid remain usable.
+- If every configured AI provider fails, the overview and analysis show a clear failure reason (for example a rate limit, timeout, invalid provider response, rejected API key, or missing provider key) and a single **Try again** button in the Analysis section; the analytics panel and practice problem grid remain usable.
 - When the analysis succeeds, the overview and advice update in place. The result is cached for future visits.
 
 The analysis is stored in `parsed[1]` and indexed by rating or topic. Changes are announced politely to assistive technology.
@@ -322,7 +322,7 @@ sequenceDiagram
 7. **Analyse the tutor's history.** The backend builds a set of problems the tutor has attempted or solved, excluding problems the user has already solved, and ranks the best next problems.
 8. **Compute the practice sheet.** Problems are grouped by rating (EPSILON) or tag (DELTA), with the tutor's acceptance rate and submission link. The highest-ranked recommendations appear first.
 9. **Return the sheet and deterministic analytics immediately.** The base endpoint computes the evidence, analytics, recommendations, and a data fingerprint from the fetched Codeforces data. It caches the prepared evidence context server-side for 15 minutes and returns the practice data, `sheetId`, `analytics`, `recommendedProblems`, and — if available — a cached AI analysis. On a cache hit it sets `analysisPending: false` and embeds the cached `analysis`; on a miss it sets `analysisPending: true`. The frontend stores the response in context and opens the dashboard right away with analytics already visible.
-10. **Generate the narrative on a cache miss.** Only when `analysisPending` is `true` does the sheet page request the companion `/analysis` endpoint. The backend checks the deterministic analysis cache again, deduplicates concurrent identical generations with a server-side single-flight map, and sends the evidence pack to Groq first. If Groq is not configured, errors, or returns invalid JSON, the same prompt is sent to Gemini. If every configured provider fails, the analysis endpoint returns an AI-unavailable error instead of fabricated or stale analysis, and the page shows an error with a retry action.
+10. **Generate the narrative on a cache miss.** Only when `analysisPending` is `true` does the sheet page request the companion `/analysis` endpoint. The backend checks the deterministic analysis cache again, deduplicates concurrent identical generations with a server-side single-flight map, and sends the evidence pack to Groq first. If Groq is not configured, errors, or returns invalid JSON, the same prompt is sent to Gemini. If every configured provider fails, the analysis endpoint returns an AI-unavailable error with a short, safe explanation of the provider failure instead of fabricated or stale analysis, and the page shows that reason with one retry action.
 11. **Cache the successful analysis and count it.** The normalised result is upserted into the MongoDB `analysis_results` TTL collection with a 24-hour default expiry, and the usage counter (`epsilon_count` or `delta_count`) is incremented once per provider generation. Cache hits do not increment the counter and do not call the provider.
 12. **Render analysis.** When the analysis response arrives, the overview and advice update in place. The analytics panel and practice problem grid were already usable while it loaded.
 13. **Interact.** The user switches rating/topic buttons; the advice and problem grid update instantly from the already-loaded data.
@@ -640,7 +640,7 @@ There is **no rule-based or hard-coded analysis fallback**. For each `/analysis`
 1. The backend first checks the persistent analysis cache using the deterministic key for the current data fingerprint, prompt version, engine version, and model configuration. On a cache hit the cached result is returned immediately and no provider is called.
 2. On a cache miss, the single-flight map ensures only one generation runs per key. Groq is tried first when `GROQ_API_KEY` is configured.
 3. If Groq is missing, fails, times out, or returns invalid/unusable JSON, Gemini is tried with the same prompt.
-4. If every configured provider fails, the analysis endpoint returns `type: 4` with HTTP `502`, or HTTP `503` when no provider key is configured. Failed generations are not cached. The sheet page shows the error message from the response with a retry action while the analytics panel and practice problem grid remain available.
+4. If every configured provider fails, the analysis endpoint returns `type: 4` with HTTP `502`, or HTTP `503` when no provider key is configured. The response includes a `code` and a short user-facing `message` describing the failure (for example rate limit, timeout, invalid response, rejected API key, or missing configuration) without exposing raw provider bodies or credentials. Failed generations are not cached. The sheet page shows that reason with a single **Try again** action while the analytics panel and practice problem grid remain available.
 
 The AI is required to cover every analysed rating (`800`–`3500`, 28 entries) or every topic (20 entries). After parsing, the backend maps the model's items back onto that fixed order.
 
@@ -693,8 +693,8 @@ MongoDB writes in the current codebase are:
 | Cached analysis TTL expires | Entry is ignored and removed by TTL; the next request regenerates it on cache miss |
 | MongoDB is unavailable or cache read/write fails | Cache errors are logged; requests continue using L1 memory or treat it as a miss. Counters still fail soft |
 | Groq or Gemini returns malformed JSON | That provider is treated as failed; the other provider is tried. Failed output is never cached. If both fail, the analysis endpoint returns `type: 4` |
-| No AI provider key is configured | The analysis endpoint returns HTTP `503` with a configuration error message |
-| AI analysis fails while the sheet is open | The sheet stays usable; overview and advice show an error with a **Try again** action, while analytics and the practice problem grid remain visible |
+| No AI provider key is configured | The analysis endpoint returns HTTP `503` with `code: "AI_NOT_CONFIGURED"` and a message explaining which environment variables are missing |
+| AI analysis fails while the sheet is open | The sheet stays usable; the Analysis section shows the specific failure reason and the only **Try again** button, while analytics and the practice problem grid remain visible |
 | The sheet page remounts while analysis is loading | The frontend deduplicates the companion request by endpoint + `sheetId`, and the backend single-flight deduplicates identical analyses, so React StrictMode does not trigger duplicate AI requests |
 | The prepared context cache entry expires before `/analysis` is called | The analysis endpoint recomputes the prepared sheet context from Codeforces before checking the result cache and calling AI |
 | The analysis page is refreshed | React context is cleared and the user is redirected to the details form; resubmitting the same handles can reuse the persistent analysis cache |
@@ -1008,11 +1008,12 @@ The current error handling is not fully standardised. Depending on the failure:
 ```json
 {
   "type": 4,
-  "message": "AI analysis is temporarily unavailable. Please try again in a moment."
+  "code": "AI_PROVIDERS_FAILED",
+  "message": "Groq hit its rate limit and Gemini timed out. Wait a moment before trying again."
 }
 ```
 
-AI failures return HTTP `502` when every configured provider fails, or HTTP `503` when no AI provider key is configured.
+AI failures return HTTP `502` when every configured provider fails, or HTTP `503` when no AI provider key is configured. The `code` is `AI_PROVIDERS_FAILED` or `AI_NOT_CONFIGURED`. The message summarises the safe failure category for each provider (rate limit, timeout, rejected key, missing model, invalid/empty response, provider outage, or network failure) without exposing raw provider responses or credentials. The frontend also maps client-side timeouts, network failures, and HTTP `429` responses to clear messages, and renders only one **Try again** button for the whole report error state.
 
 Common causes:
 

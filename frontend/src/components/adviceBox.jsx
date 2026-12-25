@@ -42,9 +42,9 @@ export default function AdviceBox({
             ) : isError ? (
                 <div className="adviceError" role="alert">
                     <div className="adviceErrorCopy">
-                        <p className="adviceErrorTitle">Could not generate analysis</p>
+                        <p className="adviceErrorTitle">Report generation failed</p>
                         <p className="adviceErrorMessage">
-                            {error || "AI analysis is temporarily unavailable. Please try again in a moment."}
+                            {error || "No failure reason was returned by the server. Try again in a moment."}
                         </p>
                     </div>
                     {onRetry ? (

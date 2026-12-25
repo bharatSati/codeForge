@@ -5,6 +5,7 @@ const {
     extractJsonText,
     parseJsonResponse,
     generateAnalysis,
+    getAIErrorDetails,
     AIUnavailableError,
 } = require("../services/aiAnalysis");
 const { TOPICS, ANALYSED_RATINGS } = require("../config/analysis");
@@ -403,6 +404,64 @@ test("Groq retries with cheaper reasoning when JSON validation fails", async (t)
 
     assert.equal(result.provider, "groq");
     assert.equal(calls.length, 2);
+});
+
+test("missing provider keys returns a clear configuration error", () => {
+    const details = getAIErrorDetails(
+        new AIUnavailableError("No AI provider is configured.", {
+            code: "AI_NOT_CONFIGURED",
+            statusCode: 503,
+        })
+    );
+    assert.equal(details.statusCode, 503);
+    assert.match(details.message, /not configured/i);
+    assert.match(details.message, /GROQ_API_KEY/);
+    assert.match(details.message, /GEMINI_API_KEY/);
+});
+
+test("provider failures explain what went wrong without leaking raw responses", () => {
+    const details = getAIErrorDetails(
+        new AIUnavailableError("All configured AI providers failed.", {
+            code: "AI_PROVIDERS_FAILED",
+            statusCode: 502,
+            providerErrors: [
+                { provider: "groq", message: "Groq HTTP 429: secret detail" },
+                { provider: "gemini", message: "Gemini request timed out after 30000ms" },
+            ],
+        })
+    );
+    assert.equal(details.statusCode, 502);
+    assert.match(details.message, /Groq hit its rate limit/);
+    assert.match(details.message, /Gemini timed out/);
+    assert.match(details.message, /Wait a moment/);
+    assert.doesNotMatch(details.message, /secret detail/);
+});
+
+test("invalid provider output and auth failures are described clearly", () => {
+    const invalid = getAIErrorDetails(
+        new AIUnavailableError("All configured AI providers failed.", {
+            code: "AI_PROVIDERS_FAILED",
+            statusCode: 502,
+            providerErrors: [
+                { provider: "groq", message: "Groq HTTP 400: json_validate_failed" },
+                { provider: "gemini", message: "Gemini returned an empty response" },
+            ],
+        })
+    );
+    assert.match(invalid.message, /Groq returned an incomplete or invalid response/);
+    assert.match(invalid.message, /Gemini returned an incomplete or invalid response/);
+
+    const auth = getAIErrorDetails(
+        new AIUnavailableError("All configured AI providers failed.", {
+            code: "AI_PROVIDERS_FAILED",
+            statusCode: 502,
+            providerErrors: [
+                { provider: "groq", message: "Groq HTTP 401: invalid_api_key" },
+            ],
+        })
+    );
+    assert.match(auth.message, /Groq's API key was rejected/);
+    assert.match(auth.message, /Check the server's AI provider settings/);
 });
 
 test("all providers failing surfaces an error instead of fabricated analysis", async (t) => {

@@ -39,6 +39,33 @@ function requestAnalysis(endpoint, sheetId) {
     return promise;
 }
 
+function extractAnalysisError(error) {
+    const response = error.response;
+    const data = response?.data;
+    const backendMessage = typeof data === "object"
+        ? data?.message
+        : null;
+    if (typeof backendMessage === "string" && backendMessage.trim()) {
+        return backendMessage.trim();
+    }
+    if (response?.status === 429) {
+        return "The server's request limit was reached. Wait a minute before trying again.";
+    }
+    if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
+        return "Report generation timed out after 80 seconds. Try again.";
+    }
+    if (!response) {
+        return "Could not reach the backend server to generate the report. Check that the backend is running and try again.";
+    }
+    if (typeof data === "string" && data.trim() && data.trim().length < 300) {
+        return data.trim();
+    }
+    if (response.status >= 500) {
+        return `The backend failed while generating the report (HTTP ${response.status}). Check the backend logs and try again.`;
+    }
+    return `Report generation failed (HTTP ${response.status}). Try again.`;
+}
+
 export default function RatingWiseRoute({flag}){
     let topicArray = ["implementation","math","brute force","sortings","binary search","two pointers","strings","bit manipulation","greedy","data structures","number theory","combinatorics","graphs","trees","dp","constructive algorithms","game theory","probabilities","geometry","interactive"];
     const { ratedData } = useContext(RatedDataContext);
@@ -87,10 +114,7 @@ export default function RatingWiseRoute({flag}){
             })
             .catch((error) => {
                 if (cancelled) return;
-                const message = error.response?.data?.message
-                    || (error.code === "ECONNABORTED"
-                        ? "AI analysis took too long to respond. Please try again."
-                        : "AI analysis is temporarily unavailable. Please try again in a moment.");
+                const message = extractAnalysisError(error);
                 setAnalysisState({ token: analysisToken, status: "error", data: null, error: message });
             });
 
@@ -194,8 +218,6 @@ export default function RatingWiseRoute({flag}){
                         <AnalyticsPanel
                             analytics = {analytics}
                             status = {analysisStatus}
-                            error = {analysisError}
-                            onRetry = {retryAnalysis}
                         />
                         <AdviceBox
                             content = {analysis || ""}

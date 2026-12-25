@@ -235,7 +235,7 @@
 
 .adviceErrorTitle{
     font-family: "Inter", sans-serif;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     letter-spacing: -0.01em;
     color: var(--text);
@@ -244,9 +244,9 @@
 .adviceErrorMessage{
     max-width: 72ch;
     font-family: "DM Sans", sans-serif;
-    font-size: 12.5px;
-    line-height: 1.55;
-    color: var(--text-3);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-2);
     overflow-wrap: anywhere;
 }
 
