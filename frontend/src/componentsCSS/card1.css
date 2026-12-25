@@ -115,7 +115,7 @@
     z-index: 1;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     min-width: 0;
 }
 
@@ -141,16 +141,32 @@
 }
 
 .card1Message{
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
     max-width: 78ch;
-    white-space: pre-wrap;
     font-family: "DM Sans", sans-serif;
-    font-size: 15.5px;
+    font-size: 15px;
     font-weight: 400;
     line-height: 1.72;
     color: var(--text-2);
 }
 
+.card1MessageParagraph{
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+}
+
+.card1MessageLead{
+    font-size: 16px;
+    line-height: 1.68;
+    letter-spacing: -0.006em;
+    color: var(--text);
+}
+
 .card1MessageMuted{
+    max-width: 78ch;
     color: var(--text-3);
 }
 

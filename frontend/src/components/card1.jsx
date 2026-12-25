@@ -1,8 +1,10 @@
 import "../componentsCSS/card1.css"
+import { splitParagraphs } from "../utils/text.js"
 
 export default function Card1({content , avatar , user , label , status = "ready"}){
     const isLoading = status === "loading";
     const isError = status === "error";
+    const paragraphs = splitParagraphs(content);
 
     return(
         <section className="card1" aria-labelledby="welcome-heading">
@@ -34,9 +36,20 @@ export default function Card1({content , avatar , user , label , status = "ready
                     <p className="card1Message card1MessageMuted">
                         The overview could not be generated right now. Try generating the analysis again below.
                     </p>
+                ) : paragraphs.length ? (
+                    <div className="card1Message">
+                        {paragraphs.map((paragraph, index) => (
+                            <p
+                                key={index}
+                                className={`card1MessageParagraph${index === 0 ? " card1MessageLead" : ""}`}
+                            >
+                                {paragraph}
+                            </p>
+                        ))}
+                    </div>
                 ) : (
-                    <p className="card1Message">
-                        {content || "No overview is available for this sheet yet."}
+                    <p className="card1Message card1MessageMuted">
+                        No overview is available for this sheet yet.
                     </p>
                 )}
             </div>

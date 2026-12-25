@@ -1,4 +1,5 @@
 import "../componentsCSS/analyticsPanel.css";
+import { formatTopic, titleCase } from "../utils/text.js";
 
 const VERDICT_LABELS = {
     WRONG_ANSWER: "Wrong answer",
@@ -57,36 +58,6 @@ function formatPercent(value) {
     const number = toNumber(value);
     if (number == null) return "—";
     return `${Math.round(number * 100)}%`;
-}
-
-function titleCase(value) {
-    if (!value) return "";
-    return String(value).replace(/\b\w/g, (character) => character.toUpperCase());
-}
-
-const TOPIC_LABELS = {
-    dp: "DP",
-    "2-sat": "2-SAT",
-    "meet-in-the-middle": "Meet in the middle",
-    "divide and conquer": "Divide and conquer",
-    "dfs and similar": "DFS and similar",
-    "shortest paths": "Shortest paths",
-    "ternary search": "Ternary search",
-    "string suffix structures": "String suffix structures",
-    "flows": "Flows",
-};
-
-function formatTopic(value) {
-    if (!value) return "";
-    const key = String(value).toLowerCase();
-    return TOPIC_LABELS[key] || titleCase(value);
-}
-
-function formatProvider(provider) {
-    if (!provider) return null;
-    if (provider === "groq") return "Groq";
-    if (provider === "gemini") return "Gemini";
-    return titleCase(provider);
 }
 
 function clampRating(value) {
@@ -395,7 +366,7 @@ function buildMetrics({ skill, player, dataQuality, tutor }) {
             },
             {
                 key: "context",
-                label: "Contest vs practice",
+                label: "Contest gap",
                 value: formatSigned(skill.contestVsPracticeDelta),
                 hint: contestPracticeHint(skill),
             },
@@ -526,7 +497,6 @@ function AnalyticsError({ error, onRetry }) {
 
 export default function AnalyticsPanel({
     analytics,
-    provider,
     status = "ready",
     error,
     onRetry,
@@ -560,7 +530,6 @@ export default function AnalyticsPanel({
     const metrics = buildMetrics({ skill, player, dataQuality, tutor });
     const coverageWidth = clamp(Math.round((toNumber(tutor.coverage) ?? 0) * 100), 0, 100);
     const confidence = skill.confidence || "none";
-    const providerLabel = formatProvider(provider);
 
     const gapItems = [
         ...(tutor.topicGaps || []).slice(0, 2).map((gap) => `${formatTopic(gap.topic)} +${gap.missing}`),
@@ -642,7 +611,7 @@ export default function AnalyticsPanel({
         ? "no recent activity"
         : daysActive < 1
             ? "active today"
-            : `last active ${formatNumber(daysActive, 1)} ${daysActive === 1 ? "day" : "days"} ago`;
+            : `last active ${formatNumber(daysActive, 1)}d ago`;
     const hasFailures = (toNumber(failures.failedSubmissions) ?? 0) > 0;
     const hasTutorData = (toNumber(tutor.tutorSolvedProblems) ?? 0) > 0;
     const metaParts = [
@@ -651,7 +620,6 @@ export default function AnalyticsPanel({
         CONFIDENCE_LABELS[confidence] || titleCase(confidence),
     ];
     if (language.primaryLanguage) metaParts.push(`Mostly ${language.primaryLanguage}`);
-    if (providerLabel) metaParts.push(`AI by ${providerLabel}`);
 
     return (
         <section className="analyticsPanel" aria-labelledby="analytics-heading">
@@ -688,19 +656,34 @@ export default function AnalyticsPanel({
                                 zones={zones}
                                 currentRating={currentRating}
                             />
-                            <div className="analyticsLegend">
-                                <span>
-                                    <i className="analyticsDot analyticsDotComfort" aria-hidden="true" />
-                                    Comfortable ≤ {formatNumber(zones.comfortMaxRating)}
-                                </span>
-                                <span>
-                                    <i className="analyticsDot analyticsDotStretch" aria-hidden="true" />
-                                    Stretch {formatNumber(zones.stretchMinRating)}–{formatNumber(zones.stretchMaxRating)}
-                                </span>
-                                <span>
-                                    <i className="analyticsDot analyticsDotDanger" aria-hidden="true" />
-                                    Too hard ≥ {formatNumber(zones.dangerFromRating)}
-                                </span>
+                            <div className="analyticsZones" aria-label="Rating zones">
+                                <div className="analyticsZone analyticsZoneComfort">
+                                    <span className="analyticsZoneLabel">
+                                        <i className="analyticsDot analyticsDotComfort" aria-hidden="true" />
+                                        Comfortable
+                                    </span>
+                                    <span className="analyticsZoneRange">
+                                        ≤ {formatNumber(zones.comfortMaxRating)}
+                                    </span>
+                                </div>
+                                <div className="analyticsZone analyticsZoneStretch">
+                                    <span className="analyticsZoneLabel">
+                                        <i className="analyticsDot analyticsDotStretch" aria-hidden="true" />
+                                        Stretch
+                                    </span>
+                                    <span className="analyticsZoneRange">
+                                        {formatNumber(zones.stretchMinRating)}–{formatNumber(zones.stretchMaxRating)}
+                                    </span>
+                                </div>
+                                <div className="analyticsZone analyticsZoneDanger">
+                                    <span className="analyticsZoneLabel">
+                                        <i className="analyticsDot analyticsDotDanger" aria-hidden="true" />
+                                        Too hard
+                                    </span>
+                                    <span className="analyticsZoneRange">
+                                        ≥ {formatNumber(zones.dangerFromRating)}
+                                    </span>
+                                </div>
                             </div>
                             {history.available ? (
                                 <p className="analyticsLine">
@@ -781,7 +764,12 @@ export default function AnalyticsPanel({
                                                 style={{ width: `${Math.max(4, barWidth)}%` }}
                                             />
                                         </span>
-                                        <span className="analyticsFailureValue">{formatNumber(entry.count)}</span>
+                                        <span className="analyticsFailureValue">
+                                            <strong>{formatNumber(entry.count)}</strong>
+                                            {entry.share != null ? (
+                                                <em>{formatPercent(entry.share)}</em>
+                                            ) : null}
+                                        </span>
                                     </li>
                                 );
                             })}
@@ -940,7 +928,10 @@ export default function AnalyticsPanel({
 
             {recommendations.length ? (
                 <div className="analyticsNext">
-                    <h3 className="analyticsLabel">Next up</h3>
+                    <div className="analyticsNextHead">
+                        <h3 className="analyticsLabel">Next up</h3>
+                        <span className="analyticsSectionMeta">Ranked practice priorities</span>
+                    </div>
                     <div className="analyticsNextList">
                         {recommendations.slice(0, 3).map((problem, index) => {
                             const probability = clamp(
@@ -948,6 +939,7 @@ export default function AnalyticsPanel({
                                 0,
                                 1
                             );
+                            const probabilityWidth = clamp(probability * 100, 4, 100);
                             const href = `https://codeforces.com/contest/${problem.contestId}/problem/${problem.index}`;
                             return (
                                 <a
@@ -957,23 +949,32 @@ export default function AnalyticsPanel({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     title={problem.reason || `Open ${problem.name} on Codeforces`}
-                                    aria-label={`Open problem ${problem.name} on Codeforces`}
+                                    aria-label={`Open problem ${problem.name} on Codeforces. ${formatPercent(probability)} predicted chance to solve.`}
                                 >
-                                    <span className="analyticsNextIndex" aria-hidden="true">
-                                        {String(index + 1).padStart(2, "0")}
+                                    <span className="analyticsNextTop">
+                                        <span className="analyticsNextIndex" aria-hidden="true">
+                                            {String(index + 1).padStart(2, "0")}
+                                        </span>
+                                        <span className="analyticsNextArrow" aria-hidden="true">↗</span>
                                     </span>
-                                    <span className="analyticsNextBody">
-                                        <strong>{problem.name}</strong>
-                                        <em>
-                                            {formatNumber(problem.rating)} ·{" "}
-                                            {formatTopic(problem.topic || "mixed")} ·{" "}
-                                            {formatPercent(probability)} chance to solve
-                                        </em>
-                                        {problem.reason ? (
-                                            <span className="analyticsNextReason">{problem.reason}</span>
-                                        ) : null}
+                                    <strong className="analyticsNextName">{problem.name}</strong>
+                                    <span className="analyticsNextMeta">
+                                        <span>{formatNumber(problem.rating)}</span>
+                                        <i aria-hidden="true" />
+                                        <span>{formatTopic(problem.topic || "mixed")}</span>
                                     </span>
-                                    <span className="analyticsNextArrow" aria-hidden="true">↗</span>
+                                    {problem.reason ? (
+                                        <span className="analyticsNextReason">{problem.reason}</span>
+                                    ) : null}
+                                    <span className="analyticsNextChance">
+                                        <span className="analyticsNextChanceHead">
+                                            <span>Predicted solve chance</span>
+                                            <strong>{formatPercent(probability)}</strong>
+                                        </span>
+                                        <span className="analyticsNextChanceTrack" aria-hidden="true">
+                                            <span style={{ width: `${probabilityWidth}%` }} />
+                                        </span>
+                                    </span>
                                 </a>
                             );
                         })}
@@ -982,7 +983,11 @@ export default function AnalyticsPanel({
             ) : null}
 
             <footer className="analyticsFooter">
-                <span>Computed from Codeforces evidence and interpreted by AI.</span>
+                <span>
+                    {analytics.version
+                        ? `Evidence model ${analytics.version} · computed from Codeforces history.`
+                        : "Computed from Codeforces history."}
+                </span>
                 <a
                     className="analyticsSourceLink"
                     href={ANALYSIS_METHODOLOGY_URL}
@@ -990,7 +995,7 @@ export default function AnalyticsPanel({
                     rel="noopener noreferrer"
                     title="Read the full analysis methodology on GitHub"
                 >
-                    How this analysis works
+                    Methodology
                     <span aria-hidden="true">↗</span>
                 </a>
             </footer>

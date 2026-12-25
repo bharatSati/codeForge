@@ -47,7 +47,7 @@ CodeForge then:
 4. Groups that list either by **problem rating** (EPSILON) or by **topic/tag** (DELTA), with the best recommendations first.
 5. Returns the practice sheet, deterministic analytics, and ranked recommendations immediately so the dashboard opens without waiting for AI.
 6. In the background, sends the computed evidence pack to an **AI provider chain** (**Groq** first, **Gemini** as fallback), which writes an overall assessment and a per-rating or per-topic analysis. The final AI result is cached by a deterministic fingerprint of the Codeforces data, prompt version, and model configuration, so repeated views do not call the LLM again. The dashboard shows a loading state only for the AI prose while this runs, an error with retry if it fails, and the finished advice when it succeeds.
-7. Shows the result as a wide, theme-aware dashboard with a rating/topic selector, progress indicator, written advice, a clustered problem grid, and a top-users side rail.
+7. Shows the result as a wide, theme-aware dashboard with a rating/topic selector, progress indicator, written advice, a sortable clustered problem grid, and a top-users side rail.
 
 ### The problem it solves
 
@@ -208,7 +208,7 @@ Problems are clustered into a responsive card grid — up to three columns on wi
 - A two-digit index badge.
 - A direct link to the Codeforces problem.
 - The **tutor's** success rate on that problem.
-- An `Open` link to the tutor's submission, or `—` when no solution is available.
+- A `Solution` link to the tutor's Codeforces submission, or `—` when no solution is available.
 
 Important: the acceptance ratio is **not** the global Codeforces acceptance rate. It is calculated from the tutor's own attempts:
 
@@ -217,6 +217,21 @@ tutor correct attempts / (tutor correct attempts + tutor incorrect attempts) × 
 ```
 
 This gives an idea of how difficult the problem was for the tutor, not for the whole community.
+
+#### Sorting problems
+
+The Practice problems header includes a compact sort menu. Selecting **Random order** also reveals a shuffle button beside it that rerolls the order. All sorting is client-side and non-destructive, so it only reorders the current rating/topic bucket; the backend data is not refetched or modified.
+
+| Sort option | Ordering |
+|---|---|
+| **Recommended** (default) | Preserves the backend's recommendation order. For each rating/topic bucket, the engine's top recommended problems appear first in score order, followed by the remaining problems in their original order. |
+| **Newest first** | `contestId` descending, using the Codeforces contest number as a chronological proxy; ties fall back to problem index and original order. |
+| **Oldest first** | `contestId` ascending with the same tie-breaking. |
+| **Tutor acceptance: high to low** | Parsed `acceptanceRate` descending; problems without a numeric acceptance rate sort last. |
+| **Tutor acceptance: low to high** | Parsed `acceptanceRate` ascending; missing values sort last. |
+| **Random order** | Deterministic seeded Fisher–Yates shuffle using a seed kept in React state, so re-renders do not reshuffle unexpectedly. Selecting Random increments the seed, and the shuffle button rerolls the order. |
+
+The chosen sort mode persists while switching rating/topic selections. Problem cards are keyed by `contestId` + index (when available), allowing the list to reorder cleanly and replay card entry animations when the selection or sort changes.
 
 #### Top users
 
@@ -1236,12 +1251,14 @@ codeforge/
 │       │   ├── progressPallete.jsx # userCompleted / total
 │       │   ├── adviceBox.jsx       # Per-rating/topic analysis text
 │       │   ├── analyticsPanel.jsx  # Evidence-engine analytics dashboard
+│       │   ├── problemSortControl.jsx # Practice problem sort select + shuffle
 │       │   ├── questionPallete.jsx # Clustered problem grid
 │       │   └── selectRandom.jsx    # Random top-user suggestions
 │       ├── context/
 │       │   ├── ThemeProvider.jsx   # Applies + persists the active theme
 │       │   ├── ratedDataContext.jsx
 │       │   └── topicDataContext.jsx
+│       ├── utils/                  # Shared text formatting + problem sorting
 │       ├── componentsCSS/          # One CSS file per component/page
 │       └── assets/                 # Icons
 │
@@ -1530,14 +1547,15 @@ No. CodeForge does not read source code. It reads public submission metadata: ve
 
 The evidence engine ranks tutor-solved problems that you have not solved. The score combines:
 
-- Predicted solve probability, with the highest weight on the 40–70% target band.
-- The topic gap in your profile.
-- Whether you previously attempted the problem without solving it.
-- Whether you were close (system-test near miss).
-- How much the tutor struggled with it.
-- Global solve count and topic/rating diversity.
+- Target difficulty (40%): predicted solve probability from your skill model, peaking at 55% (closest to the 40–70% target band).
+- Topic weakness (20%): the gap in your profile for the problem's topic.
+- Previously failed (15%): you attempted the problem before without solving it.
+- Near miss (10%): you were close on an earlier attempt.
+- Tutor effort (7%): the tutor needed multiple attempts, so the problem is more instructive.
+- Global solved count (4%): how commonly solved the problem is across Codeforces.
+- Freshness (4%): you have never attempted it.
 
-The per-rating and per-topic sheets place the highest-ranked recommendations first. The full ranked list is also returned as `recommendedProblems`, while the analytics panel shows the top ranked picks with predicted solve probabilities and reasons.
+The engine keeps the top 20 candidates while limiting each topic and rating band to at most 4 picks for variety. In the UI, the default **Recommended** sort shows the backend's pre-ranked order: matching recommended problems appear first in each bucket, followed by the remaining (non-recommended) problems in their original order. The other sort options (newest/oldest, tutor acceptance, random) are client-side re-sorts of that same list. The full ranked list is also returned as `recommendedProblems`, while the analytics panel shows the top ranked picks with predicted solve probabilities and reasons.
 
 ### Why is a problem showing `NA` for the solution?
 

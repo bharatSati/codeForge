@@ -1,6 +1,6 @@
 import "../componentsCSS/sheet.css"
 import { useNavigate } from "react-router-dom"
-import { useState , useContext , useEffect } from "react"
+import { useState , useContext , useEffect , useMemo } from "react"
 import axios from "axios"
 import { RatedDataContext } from "../context/ratedDataContext.jsx"
 import { TopicDataContext } from "../context/topicDataContext.jsx"
@@ -13,6 +13,9 @@ import  Navbar  from '../components/navbar.jsx'
 import  AdviceBox  from '../components/adviceBox.jsx'
 import  AnalyticsPanel  from '../components/analyticsPanel.jsx'
 import  SelectRandom  from '../components/selectRandom.jsx'
+import  ProblemSortControl  from '../components/problemSortControl.jsx'
+import { formatTopic } from '../utils/text.js'
+import { DEFAULT_PROBLEM_SORT, sortProblems } from '../utils/problemSort.js'
 import { toast } from "react-toastify"
 
 const analysisRequests = new Map();
@@ -50,6 +53,8 @@ export default function RatingWiseRoute({flag}){
     const [ currentTopic , setCurrentTopic ] = useState("Implementation");
     const [ analysisState, setAnalysisState ] = useState({ token: null, status: "loading", data: null, error: null });
     const [ analysisAttempt, setAnalysisAttempt ] = useState(0);
+    const [ problemSort, setProblemSort ] = useState(DEFAULT_PROBLEM_SORT);
+    const [ problemShuffleSeed, setProblemShuffleSeed ] = useState(0);
 
     const activeData = flag ? ratedData : topicData;
     const selectedTopicIndex = topicArray.findIndex((topic) => topic.toLowerCase() === currentTopic.toLowerCase());
@@ -125,10 +130,32 @@ export default function RatingWiseRoute({flag}){
     const analysis = flag
         ? parsed?.[1]?.[selectedIndex]?.analysis
         : parsed?.[1]?.[selectedTopicIndex]?.analysis;
-    const questions = flag
-        ? ratedData?.ratedArray?.[currentRating / 100] || []
-        : topicData?.questionArray?.[selectedTopicIndex] || [];
+    const questions = useMemo(
+        () => (flag
+            ? ratedData?.ratedArray?.[currentRating / 100]
+            : topicData?.questionArray?.[selectedTopicIndex]) || [],
+        [flag, ratedData, currentRating, topicData, selectedTopicIndex]
+    );
+    const sortedQuestions = useMemo(
+        () => sortProblems(questions, problemSort, problemShuffleSeed),
+        [questions, problemSort, problemShuffleSeed]
+    );
     const selectionKey = flag ? `rating-${currentRating}` : `topic-${currentTopic}`;
+    const selectionTitle = flag ? String(currentRating) : formatTopic(currentTopic);
+    const selectionLabel = flag ? "Rating band" : "Topic";
+    const problemListKey = `${selectionKey}-${problemSort}-${problemShuffleSeed}`;
+
+    const changeProblemSort = (value) => {
+        setProblemSort(value);
+        if (value === "random") {
+            setProblemShuffleSeed((seed) => seed + 1);
+        }
+    };
+
+    const shuffleProblems = () => {
+        setProblemSort("random");
+        setProblemShuffleSeed((seed) => seed + 1);
+    };
 
     return(
         <>
@@ -166,7 +193,6 @@ export default function RatingWiseRoute({flag}){
                     <div className="reportPanel">
                         <AnalyticsPanel
                             analytics = {analytics}
-                            provider = {aiProvider}
                             status = {analysisStatus}
                             error = {analysisError}
                             onRetry = {retryAnalysis}
@@ -177,16 +203,26 @@ export default function RatingWiseRoute({flag}){
                             status = {analysisStatus}
                             error = {analysisError}
                             onRetry = {retryAnalysis}
+                            selectionTitle = {selectionTitle}
+                            selectionLabel = {selectionLabel}
+                            provider = {aiProvider}
                         />
 
                         <section className="sheetProblems" aria-labelledby="problems-heading">
                             <div className="sheetSectionHeading">
-                                <h2 id="problems-heading">Practice problems</h2>
-                                <span className="sheetSectionCount">
-                                    {questions.length} {questions.length === 1 ? "problem" : "problems"}
-                                </span>
+                                <div className="sheetSectionHeadingMain">
+                                    <h2 id="problems-heading">Practice problems</h2>
+                                    <span className="sheetSectionCount">
+                                        {questions.length} {questions.length === 1 ? "problem" : "problems"}
+                                    </span>
+                                </div>
+                                <ProblemSortControl
+                                    value = {problemSort}
+                                    onChange = {changeProblemSort}
+                                    onShuffle = {shuffleProblems}
+                                />
                             </div>
-                            <QuestionPallete key = {selectionKey} questions = {questions} />
+                            <QuestionPallete key = {problemListKey} questions = {sortedQuestions} />
                         </section>
                     </div>
 

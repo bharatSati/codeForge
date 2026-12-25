@@ -9,7 +9,7 @@ export default function QuestionPallete({ questions }){
                     const hasSolution = e.solution !== "NA" && e.solution != null && e.acceptanceRate !== "0%";
                     return (
                         <article
-                            key = {i}
+                            key = {e.contestId != null && e.index != null ? `${e.contestId}-${e.index}` : i}
                             className="problemCard"
                             role="listitem"
                             style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
@@ -33,9 +33,10 @@ export default function QuestionPallete({ questions }){
                                     href={`https://codeforces.com/contest/${e.contestId}/submission/${e.solution}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    aria-label={`Open the tutor's solution for ${e.question}`}
+                                    title={`View the tutor's solution for ${e.question} on Codeforces`}
+                                    aria-label={`View the tutor's solution for ${e.question}`}
                                 >
-                                    Open
+                                    Solution
                                 </a>
                                 :
                                 <span className="problemSolution problemSolutionUnavailable" aria-label="No tutor solution available">—</span>
