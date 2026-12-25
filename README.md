@@ -106,15 +106,17 @@ A useful way to think about it:
 
 - A fixed, glassy navigation bar with a `CodeForge` wordmark, where `Forge` carries the brand red.
 - Large **CODE FORGE** hero text; hovering inverts the red/white colours.
-- A single-screen (`100svh`) hero: small mode eyebrow, tagline explaining that EPSILON is rating-wise and DELTA is topic-wise, a primary **Build your practice sheet** action (opens the details form in EPSILON mode), and a secondary **Try Delta — by topic** action (opens it in DELTA mode).
-- A compact facts line (no login required, public Codeforces data, AI analysis is advisory).
-- A soft top-center red glow that drifts very slowly (36s alternate loop, disabled under reduced motion). It is masked to fade in below the fixed navbar, so the translucent glass bar sits over a clean, even backdrop.
-- Nothing below the hero: the landing page stays exactly one viewport tall.
-- Pill navigation links: **EPSILON**, **DELTA**, **CONTACT ME** (LinkedIn). The active route gets a red label, a soft red pill, and a short red underline; external links carry a small arrow.
+- A single-screen (`100svh`) hero: the small eyebrow `Competitive programming practice sheets`, the tagline explaining that EPSILON is rating-wise and DELTA is topic-wise, a primary **Build your practice sheet** action (opens the details form in EPSILON mode), and a secondary **Try Delta — by topic** action (opens it in DELTA mode).
+- A compact facts line (`No login required`, `Public Codeforces data`, `AI analysis is advisory`).
+- A soft top-center red glow that drifts very slowly (36s alternate loop, stopped under reduced motion) and a subtle lower-right ambient glow. The top glow is masked to fade in below the fixed navbar, so the translucent glass bar sits over a clean, even backdrop.
+- Nothing below the hero and no footer on the landing page: it stays exactly one viewport tall.
+- Plain navigation links: **Epsilon**, **Delta**, and **Contact** (LinkedIn, opening in a new tab with a small external arrow). The active route gets brighter text and a red underline; hovering or keyboard-focusing a link sweeps the same short red underline in from the left. The underline is drawn with `::after` rather than a filled pill.
 - A sun/moon switch on the right toggles the whole app between dark and light themes.
 - On mobile, the links collapse into a hamburger menu; the theme switch stays visible.
 
-The navigation bar is shared by every page. It uses a translucent blurred surface with a hairline border and a soft shadow, so page content scrolls underneath it without a hard seam. Hovering or keyboard-focusing **Epsilon** shows a small `Rating-wise sheet` tooltip beneath the link, and **Delta** shows `Topic-wise sheet`; both links also carry matching accessible labels. The theme switch persists the choice in `localStorage`. On a first visit the app opens in its dark CodeForge palette; choosing light is remembered across reloads. The stored choice is applied before React mounts to avoid a flash of the wrong theme.
+The navigation bar is shared by every page. It uses a translucent blurred surface with a hairline border and a soft shadow, so page content scrolls underneath it without a hard seam. Hovering or keyboard-focusing **Epsilon** shows a small `Rating-wise sheet` tooltip beneath the link, and **Delta** shows `Topic-wise sheet`; both links also carry matching accessible labels.
+
+The theme switch persists the choice in `localStorage` under `codeforge-theme`. On a first visit the app opens in its dark CodeForge palette; choosing light is remembered across reloads. An inline script in `frontend/index.html` applies the stored `data-theme` and `color-scheme` before React mounts, avoiding a flash of the wrong theme. Switching themes crossfades the page over `300ms` with the View Transitions API (child transitions are paused during the snapshot change); browsers without View Transitions use a `300ms` colour-transition fallback. With `prefers-reduced-motion: reduce`, the theme applies immediately and all of these animations are disabled.
 
 No login is required. The app has no user accounts.
 
@@ -135,16 +137,17 @@ The URL can pre-fill the friend field:
 
 - `flag=true` → EPSILON (rating-wise)
 - `flag=false` → DELTA (topic-wise)
+- If `flag` is omitted, or not exactly `true`, the form defaults to DELTA (`topicWiseCF`).
 
 On submit:
 
-1. Both fields are validated as non-empty.
-2. A loading state is shown (`WORKING...`).
-3. The browser calls the backend.
-4. On success, the result is stored in React context and the user is redirected to `/epsilon` or `/delta`.
-5. On failure, a toast notification shows the error message.
+1. Both fields are validated as non-empty; an empty field shows a deduplicated toast (`name cannot be empty`).
+2. A submit lock and disabled button prevent duplicate requests. While loading, the button reads `Generating practice sheet...`, the form exposes `aria-busy="true"`, and a polite live status announces that the sheet is being generated.
+3. The browser URL-encodes both handles and calls the backend (`GET /ratedQuestions/:user/:tutor` for EPSILON or `GET /topicWiseCF/:user/:tutor` for DELTA).
+4. On success, the response is stored in the matching React context, a `Sheet Generated Successfully` toast is shown, and the user is redirected to `/epsilon` or `/delta`.
+5. On failure, a toast shows the backend's `message` when available, or falls back to `Server Error`; the form re-enables so the user can try again.
 
-All toasts share one CodeForge card style (theme surface, hairline border, red icon/progress bar, close button) across success/error and light/dark. Repeated triggers are deduplicated with `toastId` values and a submit lock, so dev StrictMode effects or rapid double submits never stack duplicate notifications.
+All toasts share one CodeForge card style (theme surface, hairline border, red icon/progress bar, close button) across success/error and light/dark, positioned top-right with a 3-second auto-dismiss (12px container padding on phones). Repeated triggers are deduplicated with `toastId` values and the submit lock, so dev StrictMode effects or rapid double submits never stack duplicate notifications.
 
 ### 3.3 Analysis sheet (`/epsilon` or `/delta`)
 
@@ -200,11 +203,11 @@ In other words, it is a rough measure of **how much of the tutor's solved set th
 The sheet opens as soon as the practice-sheet request finishes. The base sheet response already includes the deterministic `analytics` panel and `recommendedProblems`, so the performance profile renders immediately and never waits on an AI provider.
 
 - If the backend has a cached AI analysis for the current data fingerprint, the base response includes it directly (`analysisPending: false`) and the dashboard shows the overview and advice immediately with no second request.
-- On a cache miss, the profile overview and advice box show a subtle loading state (skeletons and an indeterminate progress bar) while the frontend requests the companion `/analysis` endpoint. The analytics panel stays visible because it does not depend on the AI request.
+- On a cache miss, the profile Overview (`Card1`) and Analysis box (`AdviceBox`) show compact skeleton lines with polite loading text (`Generating for this selection…`, plus a visually hidden live message) while the frontend requests the companion `/analysis` endpoint. The **Performance profile** panel stays fully visible because its `analytics` arrive with the base sheet response and never wait on AI.
 - If every configured AI provider fails, the overview and analysis show a clear failure reason (for example a rate limit, timeout, invalid provider response, rejected API key, or missing provider key) and a single **Try again** button in the Analysis section; the analytics panel and practice problem grid remain usable.
 - When the analysis succeeds, the overview and advice update in place. The result is cached for future visits.
 
-The AI's cross-metric interpretation appears in the Analysis section under **What the pattern says** as 2–3 short insights in an editorial side-label layout, matching the selected-analysis column rather than a separate card. It is stored in `parsed[2]`; the per-selection analysis is stored in `parsed[1]` and indexed by rating or topic. Changes are announced politely to assistive technology.
+The AI's cross-metric interpretation appears in the Analysis section under **What the pattern says** as 2–3 short insights in an editorial side-label layout, matching the selected-analysis column rather than a separate card. It is stored in `parsed[2]`; the per-selection analysis is stored in `parsed[1]` as a fixed-order array (28 rating bands or 20 topics) and selected by the current rating/topic index. Changes are announced politely to assistive technology.
 
 The **Performance profile** panel ends with **Next up**, the top three ranked recommendations rendered as a flat editorial list rather than mini-dashboard cards: each row has the problem name, rating and topic, a plain-English reason, and the predicted solve chance, separated by hairlines and linked directly to Codeforces. The rows have no background panels, decorative rank badges, uppercase micro-labels, or progress bars; hover and keyboard focus use the brand-red accent and a visible focus outline.
 
@@ -255,7 +258,7 @@ Clicking one of those buttons opens the details form with the friend handle pre-
 
 #### Sheet footer
 
-Both generated sheet pages (`/epsilon` and `/delta`) end with a compact footer aligned to the sheet's content width. It pairs the CodeForge wordmark and a one-line description with three link groups — Practice (Epsilon, Delta), Resources (how the analysis works, GitHub), and Connect (LinkedIn). A meta row below carries the copyright, a Codeforces non-affiliation and advisory disclaimer, and a **Back to top** link. External links open in a new tab.
+Both generated sheet pages (`/epsilon` and `/delta`) end with a compact footer aligned to the sheet's content width. It pairs the CodeForge wordmark and a one-line description with three link groups — Practice (Epsilon, Delta), Resources (How analysis works, GitHub), and Connect (LinkedIn). A meta row below carries the copyright, a Codeforces non-affiliation and advisory disclaimer, and a **Back to top** link. External links open in a new tab. **How analysis works** points to this README's [`#5-how-the-analysis-works`](https://github.com/bharatSati/codeForge/blob/master/README.md#5-how-the-analysis-works) anchor on GitHub. The landing and details pages intentionally have no footer; only generated sheets render `SiteFooter`.
 
 ### 3.4 Accessibility
 
@@ -265,12 +268,13 @@ The interface is built with keyboard and assistive-technology users in mind:
 - **Real links and buttons.** Navigation uses React Router links, form submission uses a real `<button type="submit">`, rating/topic selectors use buttons with `aria-pressed`, and top-user actions are links. No clickable `<div>` elements are used for interaction.
 - **Labelled form controls.** Both Codeforces handle inputs have associated `<label>` elements, stable `id`s, `aria-required`, autocomplete disabled, and a proper form submit flow that works with the Enter key.
 - **Keyboard support.** The mobile menu button exposes `aria-expanded` and `aria-controls`; the mobile menu is removed from the accessibility tree when closed and closes on Escape; all controls are reachable with Tab and usable with Enter/Space.
+- **Accessible sort menu.** The Practice problems sort trigger exposes `aria-haspopup="menu"`, `aria-expanded`, `aria-controls`, and an `aria-label` naming the current sort. The popup uses `role="menu"`, options use `role="menuitemradio"` with `aria-checked`, ArrowUp/ArrowDown cycle enabled options, Home/End jump to the first/last enabled option, Escape closes the menu and restores focus to the trigger, Tab closes it, and an outside pointer press dismisses it. When report generation fails, **Recommended** is disabled and labelled `Unavailable`; the list falls back to **Newest first** until a successful retry.
 - **Theme switch.** The light/dark control is a real button with `role="switch"` and `aria-checked`, so assistive technology announces whether dark mode is on; it is keyboard operable and persists the preference.
 - **Visible focus.** High-contrast focus states are applied to links and buttons via `:focus-visible`; the form inputs use a clean red accent underline and a red label state instead of a boxed outline.
 - **Skip link.** A "Skip to main content" link appears on keyboard focus and targets the current page's `<main id="main-content">`.
 - **Progress and advice announcements.** Progress uses `role="status"`, loading uses an `aria-live` status message, and advice changes are announced politely.
-- **Problem-list semantics.** The problem grid exposes list and list-item roles so screen readers can understand its structure.
-- **Reduced motion.** Transitions and smooth scrolling are reduced when the user has `prefers-reduced-motion: reduce` enabled.
+- **Problem-list semantics.** The problem grid exposes list and item roles so screen readers can understand its structure.
+- **Reduced motion.** With `prefers-reduced-motion: reduce`, smooth scrolling and CSS transitions/animations are virtually disabled, the landing glow stops drifting, the selector's sliding indicator snaps between buttons instead of gliding, and theme switching applies immediately rather than crossfading.
 - **Image alternatives.** The profile avatar is a labelled link to the user's Codeforces profile (with an empty `alt` so assistive technology announces the link label once); decorative top-user avatars use an empty `alt`.
 - **Accessible loading state.** Lazy-loaded pages have a `Suspense` fallback with a live status message instead of a blank screen.
 
@@ -385,6 +389,8 @@ The second returns the user's submissions. CodeForge requests an extremely large
 
 The third returns the analysed player's contest rating history. The fourth returns global problem metadata and solve counts, used to score practice recommendations. Both are cached in memory.
 
+The required profile request (`user.info`) and submission histories (`user.status`) fail the request if Codeforces errors: a `user.info` API error response returns `type: 2` with the Codeforces comment, a network failure returns `type: 3` with `Server Error`, and any failure in the parallel `user.status` fetch returns a `400` error message. The metadata calls are fail-soft: if `user.rating` or `problemset.problems` fails, the backend logs a warning and reuses that user's cached rating history or the stale problemset snapshot (or falls back to an empty list / `null` metadata), so the sheet can still be generated with whatever metadata is available.
+
 ### 5.2 Which submissions are analysed
 
 The **verdict counters** described in sections 5.3–5.5 still analyse only the user's **non-accepted** submissions:
@@ -398,6 +404,8 @@ RUNTIME_ERROR
 ```
 
 Accepted (`OK`) submissions are not used to measure weakness in those counters. They are used to know which problems the user has already completed.
+
+These counters are computed on every sheet request, but they are only used as fallback prompt input: on the normal path the AI prompt is built from the compact **computed evidence pack** (section 5.8), and the route switches to the legacy aggregate prompt only if the evidence engine throws unexpectedly.
 
 The **computed evidence engine** in section 5.8 uses both accepted and failed submissions. Every encountered problem becomes a binary solve outcome for the skill model, while verdicts, test sets, and attempt sequences explain why a failure happened.
 
@@ -509,7 +517,7 @@ The engine builds:
 - **Problem states** — one row per encountered problem: solved, first-try AC, attempts to AC, near misses, system-test failures, contest/practice outcomes, best accepted time, and language.
 - **1PL skill model** — `P(solve problem of rating R) = lapse + (1 - 2*lapse) * sigmoid((ability - R) / scale)`, with a 2% lapse term. This yields an overall ability estimate, a first-try ability, separate contest and practice abilities, standard errors, confidence, a solve-probability curve, and comfort/stretch/danger rating zones derived analytically from the fitted curve. The lapse term stops one anomalous failure on an easy problem, or one lucky solve on a hard one, from dominating a large sample and inventing a weakness.
 - **Rating profile** — 28 bands from 800 to 3500, with attempted/solved/unsolved counts, first-try rate, near-miss rate, average attempts to AC, contest/practice splits, and the model's predicted solve probability.
-- **Topic profile** — 20 topics with the same counts plus a per-topic ability fit and a `weaknessScore` (overall ability minus topic ability).
+- **Topic profile** — 20 topics with the same counts plus a per-topic ability fit and a `weaknessScore` (overall ability minus topic ability). Topic ability is fitted only when at least 4 problems in that topic were attempted (with the overall scale fixed and a prior around overall ability); otherwise `ability` and `weaknessScore` are `null` and confidence is `none`, so a tiny sample cannot invent a weakness.
 - **Failure modes** — verdict mix, pretest vs system-test failures, and passed-test distribution.
 - **Momentum** — recency, activity, solve velocity, gaps, and recent-form delta.
 - **Rating history** — current/peak rating, recent deltas, volatility, trend, and recent contests.
@@ -519,17 +527,19 @@ The recommended problems are returned as `recommendedProblems` on **both** the b
 
 #### 5.8.1 Performance profile metrics explained
 
-The top of the Performance profile panel shows five metric cards. They are computed estimates from the 1PL skill model, not extra Codeforces ratings. The card hints and the **What the pattern says** insights exist so readers do not have to interpret the numbers alone.
+The top of the Performance profile panel shows five metric cards. Four are fitted estimates from the 1PL skill model and one is the official current Codeforces rating; none is a predicted contest rating. The card hints and the **What the pattern says** insights exist so readers do not have to interpret the numbers alone.
 
 | Card | What it means | How it is computed |
 |---|---|---|
-| **Estimated level** | The fitted point on the Codeforces problem-rating scale where the model predicts roughly a 50% chance of eventually solving a rated problem. It is the player's problem-solving ability estimate, not a predicted contest rating or an official Codeforces value. | 1PL logistic likelihood over every rated problem the player attempted, where a success means eventually accepted (`outcome = 1`). Recency-weighted with a 180-day half-life by default (`SKILL_RECENCY_HALF_LIFE_DAYS`), at most 4,000 problem states (`SKILL_MAX_STATES_PER_FIT`), a 2% lapse term (`SKILL_SOLVE_LAPSE`), and a weak prior around the player's current rating. |
-| **± uncertainty** | The standard error around the estimated level: the approximate error margin for that estimate. About a 68% interval, not a 95% interval. Lower confidence or a large margin means treat the estimate as noisy. | Derived from the model's Fisher information for the fitted slope plus the prior precision: `1 / sqrt(information + 1 / priorSd²)`. Confidence labels use effective sample size and this standard error (`high` ≥ 40 and SE ≤ 80; `medium` ≥ 15 and SE ≤ 160; otherwise `low`). |
-| **+N vs current rating** | How far the estimated level sits above or below the player's official current Codeforces rating. A positive number is a readiness signal: the player's problem-solving evidence looks stronger than their rating. It is **not** a predicted rating gain. | `Estimate level − current rating` (`gapToCurrentRating`). |
-| **Current rating · Peak** | The official Codeforces current and maximum rating from the profile. | Direct profile fields (`rating`, `maxRating`). Peak equals current when the player is at their all-time high. |
+| **Estimated level** | The fitted point on the Codeforces problem-rating scale where the model predicts roughly a 50% chance of eventually solving a rated problem. It is the player's problem-solving ability estimate, not a predicted contest rating or an official Codeforces value. Its hint shows both the error margin and the signed gap versus current rating (`± N uncertainty · +N vs current rating`). | 1PL logistic likelihood over every rated problem the player attempted, where a success means eventually accepted (`outcome = 1`). Recency-weighted with a 180-day half-life by default (`SKILL_RECENCY_HALF_LIFE_DAYS`), at most 4,000 problem states (`SKILL_MAX_STATES_PER_FIT`), a 2% lapse term (`SKILL_SOLVE_LAPSE`), and a weak prior around the player's current rating. |
+| **Current rating** | The official Codeforces current rating; the hint shows the peak rating (`Peak N`). Peak equals current when the player is at their all-time high. | Direct profile fields (`rating`, `maxRating`). |
 | **Recent form** | Whether recent attempts look stronger or weaker than the player's long-run history. Positive means recent performance is above the career baseline; the value is in rating points and is usually much smaller than the level itself. | `recently-weighted ability − uniformly weighted ability` (`formDelta`). Both fits use the same accepted-problem outcomes and fixed scale; only the weighting changes. |
 | **Contest gap** | How the player performs on problems attempted in live contests compared with practice attempts. The hint shows both fitted levels (`Contest X · practice Y`); a negative gap means contest execution is below practice level. If either group has fewer than 10 problems, the model reports that side as too small instead of inventing a comparison. | `contest ability − practice ability` (`contestVsPracticeDelta`). Contest outcomes count a problem as solved if any submission to it in a contest was accepted; practice outcomes use non-contest attempts. Each is fitted separately with the overall scale fixed and a prior around overall ability. |
-| **First-try level** | The ability estimate when only first-submission solves count. Comparing it with **Estimated level** shows how much the player's eventual-solve level depends on retrying and debugging. | Same model and recency weighting, but the success indicator is `firstTryOutcome` (`1` only when the first submission to a problem was accepted). Any retry counts as a failure even if the problem was solved later. |
+| **First-try level** | The ability estimate when only first-submission solves count. Comparing it with **Estimated level** shows how much the player's eventual-solve level depends on retrying and debugging; the hint reads `Estimated level before retries`. | Same model and recency weighting, but the success indicator is `firstTryOutcome` (`1` only when the first submission to a problem was accepted). Any retry counts as a failure even if the problem was solved later. |
+
+The **± uncertainty** value in the Estimated level hint is the standard error around the estimated level: the approximate error margin for that estimate (about a 68% interval, not a 95% interval). It is derived from the model's Fisher information for the fitted slope plus the prior precision: `1 / sqrt(information + 1 / priorSd²)`. Confidence labels use effective sample size and this standard error (`high` ≥ 40 and SE ≤ 80; `medium` ≥ 15 and SE ≤ 160; otherwise `low`); lower confidence or a large margin means treat the estimate as noisy. The **+N vs current rating** part is how far the estimated level sits above or below the official current rating (`estimated level − current rating`, `gapToCurrentRating`). A positive number is a readiness signal: the player's problem-solving evidence looks stronger than their rating. It is **not** a predicted rating gain.
+
+When the skill model is unavailable (`skill.available: false`, for example too few rated problem attempts), the same five-card row is replaced with factual fallback cards instead of estimates: **Submissions** (`dataQuality.submissions`, hint `<N> unique problems`), **Solved** (`solvedProblems`, hint `<N> attempted without AC`), **Contest** (`attemptedInContest`), **Practice** (`attemptedInPractice`), and **Tutor coverage** (`tutor.coverage`, hint `<common> of <tutor-solved> tutor problems also solved`, or `No tutor problems to compare with`).
 
 Two cautions apply to all of these cards: the model only sees problem ratings, verdicts, attempts, timestamps, and contest/practice flags, so it cannot tell whether an editorial or hint was used; and a practice estimate can look high if the player sticks to familiar topics. The cards are diagnostic signals, not ground truth.
 
@@ -619,7 +629,7 @@ Stored document shape:
 - failed tasks are removed from the in-flight map and are never cached, so a later retry can run;
 - successful results are written to both L1 and L2 after generation.
 
-The frontend also keeps a module-level `analysisRequests` map keyed by analysis endpoint + `sheetId` to prevent duplicate browser requests while a sheet is open.
+The frontend also keeps a module-level `analysisRequests` map keyed by analysis endpoint + `sheetId` to prevent duplicate browser requests while a sheet is open. A failed browser request is removed from that map, and the sheet page's **Try again** increments an attempt token: the retry issues a fresh request, and any late response from an older attempt is ignored because its token no longer matches the current one.
 
 #### Failure and fallback behaviour
 
@@ -638,9 +648,9 @@ Priority 1: Groq (openai/gpt-oss-120b by default)
 Priority 2: Gemini (gemini-3.8-flash by default)
 ```
 
-The order is configurable with `AI_PROVIDER_ORDER`, and each model can be overridden with `GROQ_MODEL` and `GEMINI_MODEL`. If your provider account does not expose a configured model ID, set the matching model variable to one that is available on your account.
+The order is configurable with `AI_PROVIDER_ORDER`, and each model can be overridden with `GROQ_MODEL` and `GEMINI_MODEL`. If your provider account does not expose a configured model ID, set the matching model variable to one that is available on your account. The chain only includes providers whose API key is configured (Groq via `GROQ_API_KEY`; Gemini via `GEMINI_API_KEY` or legacy `AI_API_KEY`); unconfigured providers are skipped, and if none are configured the request fails immediately with `AI_NOT_CONFIGURED` (`503`) instead of calling anything.
 
-The AI receives the **computed evidence pack**, not raw source code and not the full submission list. The prompt includes:
+The AI receives the **computed evidence pack**, not raw source code and not the full submission list. If the evidence engine fails unexpectedly, the route logs the error and falls back to the legacy aggregate prompt built from the section 5.3–5.5 counters. On the normal path the prompt includes:
 
 - Player identity, current rating, peak rating, and rank.
 - The 1PL ability estimates, confidence, standard errors, and comfort/stretch/danger zones.
@@ -650,7 +660,7 @@ The AI receives the **computed evidence pack**, not raw source code and not the 
 - Explicit instructions to separate early-idea failures from late-stage and contest-pressure failures, to respect confidence, and to label bands or topics with no attempts as insufficient data.
 - Strict output-format and word-count instructions.
 
-The pack is flattened for Groq's on-demand 8,000-token-per-minute limit: scalar evidence is compact JSON, and the rating/topic profiles are sent as CSV tables with short headers rather than pretty-printed nested objects. A full prompt is roughly 2.6k–3.4k tokens, leaving room for a complete 28-band or 20-topic answer.
+The pack is flattened for Groq's on-demand 8,000-token-per-minute limit: scalar evidence is compact JSON, and the rating/topic profiles are sent as CSV tables with short headers rather than pretty-printed nested objects. A full prompt is roughly 3.5k tokens, leaving room for a complete 28-band or 20-topic answer.
 
 The prompt asks for **one JSON object**:
 
@@ -670,37 +680,38 @@ For DELTA, each item uses a `topic` key instead of `rating`. The service strips 
 
 ```text
 [0] Overall assessment (string)
-[1] Per-rating or per-topic analysis (array of objects)
+[1] Per-rating or per-topic analysis (array of objects, in fixed order)
 [2] "What the pattern says" bullets (array of 2-3 strings)
 ```
 
-The prompts request 2–3 substantive pattern bullets (each one sentence of 18–35 words, synthesizing at least two metrics) and the normaliser rejects responses with fewer than two bullets or trivially short bullets. That rejection is treated like any other invalid provider output, so Groq's failure falls over to Gemini and both failing surfaces the normal error state; no hardcoded pattern text is substituted.
+The normalisers require a non-empty `overall` string, a non-empty `items` array (or rating/topic-keyed map), and 2–3 pattern bullets; a response missing `overall`, missing items, or missing the pattern summary is rejected as an invalid provider response. Matching items are mapped back into the fixed 28-rating or 20-topic order; missing or invalid items are filled with the factual absence/omitted-item notes described in section 5.11. Pattern normalisation accepts an array or newline-separated string, cleans whitespace, strips leading dash/bullet/number markers, keeps at most 3 bullets, rejects fewer than 2, and rejects any bullet shorter than 8 words (the prompt asks for one sentence of 18–35 words synthesising at least two metrics). Any rejection is treated like any other invalid provider output: the next configured provider is tried, both failing surfaces the normal error state, and no hardcoded pattern text is substituted.
 
-Both providers are called with JSON output mode enabled (`response_format` for Groq, `responseMimeType` for Gemini) to reduce malformed responses. Groq requests use the GPT-OSS reasoning controls (`reasoning_effort: low` by default, reasoning hidden from the response) and a 4,096-token completion budget. Low is deliberate: on the on-demand 8k-token-per-minute tier, the completion budget is part of the TPM check, and `medium` reasoning can exhaust the completion budget on a full 28-band report before valid JSON is emitted (Groq returns `json_validate_failed`). Keeping the prompt near 3.9k tokens and reasoning low leaves room for the full report. If Groq still rejects the JSON, the provider layer retries once with `low` reasoning and without `response_format` before falling back to Gemini. Transient HTTP errors (`429`, `500`, `502`, `503`, `504`) and network failures also get one automatic retry; `429` responses honour Groq's `retry-after` window (up to 30 seconds) so a second analysis within the same rate-limit minute can still succeed, while other transient errors retry after one second. Timeouts and client errors do not retry. Each provider request times out after 30 seconds, and the frontend aborts the analysis request after 80 seconds so the UI always reaches an error state instead of loading forever. The route responses also include an `aiProvider` field (`"groq"` or `"gemini"`) so the active provider is visible while debugging.
+Both providers are called with JSON output mode enabled (`response_format` for Groq, `responseMimeType` for Gemini) to reduce malformed responses. Groq requests use the GPT-OSS reasoning controls (`reasoning_effort: low` by default, reasoning hidden from the response) and a 4,096-token completion budget. Low is deliberate: on the on-demand 8k-token-per-minute tier, the completion budget is part of the TPM check, and `medium` reasoning can exhaust the completion budget on a full 28-band report before valid JSON is emitted (Groq returns `json_validate_failed`). Keeping the prompt near 3.5k tokens and reasoning low leaves room for the full report. If Groq still rejects the JSON, the provider layer retries once with `low` reasoning and without `response_format` before falling back to Gemini. Transient HTTP errors (`429`, `500`, `502`, `503`, `504`) and network failures also get one automatic retry; `429` responses honour Groq's `retry-after` window (up to 30 seconds) so a second analysis within the same rate-limit minute can still succeed, while other transient errors retry after one second. Timeouts and client errors do not retry. Each provider request times out after 30 seconds, and the frontend aborts the analysis request after 80 seconds so the UI always reaches an error state instead of loading forever. The route responses also include an `aiProvider` field (`"groq"` or `"gemini"`) so the active provider is visible while debugging.
 
 ### 5.11 Provider failover and data-absence notes
 
 There is **no rule-based or hard-coded analysis fallback**. For each `/analysis` request:
 
 1. The backend first checks the persistent analysis cache using the deterministic key for the current data fingerprint, prompt version, engine version, and model configuration. On a cache hit the cached result is returned immediately and no provider is called.
-2. On a cache miss, the single-flight map ensures only one generation runs per key. Groq is tried first when `GROQ_API_KEY` is configured.
+2. On a cache miss, the single-flight map ensures only one generation runs per key. The configured provider chain is tried in `AI_PROVIDER_ORDER` (default Groq, then Gemini), skipping any provider without an API key.
 3. If Groq is missing, fails, times out, or returns invalid/unusable JSON, Gemini is tried with the same prompt.
 4. If every configured provider fails, the analysis endpoint returns `type: 4` with HTTP `502`, or HTTP `503` when no provider key is configured. The response includes a `code` and a short user-facing `message` describing the failure (for example rate limit, timeout, invalid response, rejected API key, or missing configuration) without exposing raw provider bodies or credentials. Failed generations are not cached. The sheet page shows that reason with a single **Try again** action while the analytics panel and practice problem grid remain available.
 
-The AI is required to cover every analysed rating (`800`–`3500`, 28 entries) or every topic (20 entries). After parsing, the backend maps the model's items back onto that fixed order.
+The AI is required to cover every analysed rating (`800`–`3500`, 28 entries) or every topic (20 entries). After parsing, the backend maps the model's items back onto that fixed order. The normalisers reject responses with a missing overall assessment, missing item list, or missing/too-short pattern bullets before falling over to the next provider.
 
 Two different notes cover missing text:
 
 - If the evidence really has zero attempts for that band or topic, the item gets a neutral absence note:
 
 ```text
-No rated attempts were recorded at this rating/topic.
-There is not enough data to analyse your performance here.
+EPSILON: No rated attempts were recorded at this rating.
+DELTA:   No rated attempts were recorded for this topic.
+Both:    There is not enough data to analyse your performance here.
 ```
 
 - If the model omits a band or topic that **does** have attempts, the item gets a clearly labelled factual note built from the computed row (attempts, solves, failures, first-try rate, near-miss rate, ability, dominant verdict). It never claims the data is absent.
 
-The normaliser also checks answer length. If more than half of the evidence-backed items are under 45 words, the response is treated as too brief and the next provider is tried. This keeps Groq from silently returning a low-detail report.
+The normaliser also checks answer length. Among evidence-backed items (those with `attempted > 0`), the check runs only when there are at least 4 such items; if more than half of those items are under 45 words, the response is treated as too brief and the next provider is tried. This keeps Groq from silently returning a low-detail report without rejecting very small histories outright.
 
 These notes are factual placeholders, not generated conclusions. All actual analytical prose comes from the configured AI provider.
 
@@ -724,22 +735,23 @@ MongoDB writes in the current codebase are:
 |---|---|
 | A handle does not exist | Codeforces returns an error, and the API responds with a `type: 2` or `type: 3` error payload |
 | A handle is unrated | Profile fields such as rating may be missing; the app is designed primarily for rated users |
-| The user has few or no rated attempts | The skill model returns `available: false`; the AI must say the sample is too small instead of inventing a profile |
+| The user has few or no rated attempts | The skill model returns `available: false`; the analytics panel switches to factual fallback cards and the AI must say the sample is too small instead of inventing a profile |
 | The user has no accepted problems | The tutor's full history becomes the candidate practice set |
 | The user has already solved everything the tutor solved | The practice sheet is empty, and the progress panel shows full coverage |
 | The tutor attempted a problem but never solved it | The problem may still appear, with a low or `0%` acceptance ratio and no usable solution link |
 | A problem has multiple tags | It appears in every matching DELTA topic |
 | A problem is unrated | It is skipped entirely |
-| The Codeforces API is down or rate-limits the server | The request fails with a generic error response |
+| The Codeforces API is down or rate-limits the server | A `user.info` failure returns `type: 2`/`type: 3`; a `user.status` failure returns a `400` error message. `user.rating` and `problemset.problems` failures are logged and fall back to cached/stale/empty metadata so the sheet can still build with available data |
 | Matching cached AI analysis exists for the current data | Base response embeds it with `analysisPending: false`; no `/analysis` call and no provider call are made |
 | No matching cached analysis exists | Base response returns `analysisPending: true`; analytics render immediately and the frontend calls `/analysis` |
 | Two identical `/analysis` requests arrive concurrently | Server-side single-flight returns the same in-flight promise, so only one provider generation runs |
 | New submission, rating change, profile change, or prompt/model change | `dataFingerprint` / version / model signature changes, producing a new key and a fresh analysis |
 | Cached analysis TTL expires | Entry is ignored and removed by TTL; the next request regenerates it on cache miss |
 | MongoDB is unavailable or cache read/write fails | Cache errors are logged; requests continue using L1 memory or treat it as a miss. Counters still fail soft |
-| Groq or Gemini returns malformed JSON | That provider is treated as failed; the other provider is tried. Failed output is never cached. If both fail, the analysis endpoint returns `type: 4` |
+| Groq or Gemini returns malformed JSON, or valid JSON missing required fields / too brief | That provider is treated as failed; the next configured provider is tried. Failed output is never cached. If all fail, the analysis endpoint returns `type: 4` |
 | No AI provider key is configured | The analysis endpoint returns HTTP `503` with `code: "AI_NOT_CONFIGURED"` and a message explaining which environment variables are missing |
 | AI analysis fails while the sheet is open | The sheet stays usable; the Analysis section shows the specific failure reason and the only **Try again** button, while analytics and the practice problem grid remain visible |
+| The user retries a failed analysis | The failed browser request is removed from the sheet page's `analysisRequests` map and the retry attempt token changes, so a fresh request runs and stale responses from earlier attempts are ignored |
 | The sheet page remounts while analysis is loading | The frontend deduplicates the companion request by endpoint + `sheetId`, and the backend single-flight deduplicates identical analyses, so React StrictMode does not trigger duplicate AI requests |
 | The prepared context cache entry expires before `/analysis` is called | The analysis endpoint recomputes the prepared sheet context from Codeforces before checking the result cache and calling AI |
 | The analysis page is refreshed | React context is cleared and the user is redirected to the details form; resubmitting the same handles can reuse the persistent analysis cache |
@@ -1163,16 +1175,19 @@ verdictTopicWise[topicIndex][verdictIndex] = {
 }
 ```
 
-These objects are summarised and sent to the active AI provider (Groq or Gemini) as part of the prompt.
+These counter objects are computed on every base request but are only used by the legacy fallback prompt when the evidence engine fails. Normal prompts receive the compact evidence pack from section 5.8; they do not receive these raw nested arrays.
 
 ### Frontend state
 
-The frontend keeps the results in two React contexts:
+The frontend keeps the generated sheet responses in two React contexts (plus a theme context):
 
-- `RatedDataContext` — EPSILON result
-- `TopicDataContext` — DELTA result
+- `RatedDataContext` — EPSILON sheet response
+- `TopicDataContext` — DELTA sheet response
+- `ThemeContext` — active theme and toggle (persisted separately under `localStorage` key `codeforge-theme`)
 
-The data is **in memory only**. Refreshing the analysis page clears the context, and the page redirects back to the details form with a toast message.
+Other UI state is local to the sheet page/component: the selected rating or topic, the problem sort mode and shuffle seed, and the analysis request status, error, attempt token, and retry state. A module-level `analysisRequests` map deduplicates companion `/analysis` fetches by endpoint + `sheetId`; failed entries are deleted so a retry runs, and stale responses are ignored.
+
+The sheet data is **in memory only**. Refreshing the analysis page clears the contexts, and the page redirects back to the details form with a toast message.
 
 ---
 
@@ -1242,6 +1257,7 @@ The app uses `React.lazy` for page-level code splitting, wrapped in a `Suspense`
 | express-rate-limit | Per-IP throttling |
 | dotenv | Environment variable loading |
 | cors | Cross-origin configuration |
+| Node.js built-in test runner (`node --test`) | Offline backend unit tests |
 
 ### External services
 
@@ -1286,7 +1302,8 @@ codeforge/
 │       └── topicWiseLC.js          # Empty placeholder; not mounted
 │
 ├── frontend/
-│   ├── index.html
+│   ├── index.html                  # Pre-React theme script + fonts
+│   ├── README.md                   # Default Vite template (not CodeForge docs)
 │   ├── .env.example                # VITE_API_URL template
 │   ├── .env                        # Local values (ignored by git)
 │   ├── package.json
@@ -1311,14 +1328,17 @@ codeforge/
 │       │   ├── progressPallete.jsx # userCompleted / total
 │       │   ├── adviceBox.jsx       # Per-rating/topic analysis text
 │       │   ├── analyticsPanel.jsx  # Evidence-engine analytics dashboard
-│       │   ├── problemSortControl.jsx # Practice problem sort select + shuffle
+│       │   ├── problemSortControl.jsx # Practice problem sort menu + shuffle
 │       │   ├── questionPallete.jsx # Clustered problem grid
-│       │   └── selectRandom.jsx    # Random top-user suggestions
+│       │   ├── selectRandom.jsx    # Random top-user suggestions
+│       │   └── siteFooter.jsx      # Sheet footer + README methodology link
 │       ├── context/
 │       │   ├── ThemeProvider.jsx   # Applies + persists the active theme
 │       │   ├── ratedDataContext.jsx
 │       │   └── topicDataContext.jsx
-│       ├── utils/                  # Shared text formatting + problem sorting
+│       ├── utils/
+│       │   ├── problemSort.js      # Client-side problem sorting + seeded shuffle
+│       │   └── text.js             # Shared topic/provider/text formatting
 │       ├── componentsCSS/          # One CSS file per component/page
 │       └── assets/                 # Icons
 │
@@ -1376,7 +1396,7 @@ DB CONNECTED Successfully
 Server running on http://localhost:5000
 ```
 
-Run the backend tests (no network, API keys, or MongoDB required) with:
+Run the offline backend tests (35 tests: 18 AI normalisation/failover, 11 evidence engine, 6 result-cache; no network, API keys, or MongoDB required) with the Node built-in test runner:
 
 ```bash
 npm test
@@ -1527,9 +1547,10 @@ The global limit is 5 requests per minute per IP. An uncached sheet generation u
 
 - Only public Codeforces data is read: handles, ratings, avatars, submissions, verdicts, and tags.
 - No Codeforces password, cookie, or private data is requested.
-- The computed evidence pack and the user/tutor handles are sent to Groq (primary) and, if the primary call fails, Google Gemini (fallback) for analysis.
+- The computed evidence pack and the user/tutor handles are sent to the configured AI providers in `AI_PROVIDER_ORDER` (default: Groq first, Google Gemini as fallback; unconfigured providers are skipped) for analysis.
 - MongoDB stores aggregate usage counters and a temporary cache of the final AI analysis keyed by mode, handles, data fingerprint, prompt/engine/model versions, with a 24-hour TTL by default. Practice sheets, raw submissions, and analytics are not stored in MongoDB, and there is no user account or report history.
-- Server logs may contain AI responses and error details.
+- Browser `localStorage` stores only the theme preference under `codeforge-theme`; handles, sheet data, and analysis text live in React memory and are cleared on refresh.
+- Server logs may contain error details and short provider failure summaries.
 - The app has no authentication, so anyone who can reach the API can use it (subject to rate limiting).
 
 ---
@@ -1554,9 +1575,9 @@ The global limit is 5 requests per minute per IP. An uncached sheet generation u
 
 ### Engineering limitations
 
-- **Limited automated tests.** `backend/test/aiAnalysis.test.js` covers JSON extraction, aggregation, normalisation, and provider failover; `backend/test/analysisEngine.test.js` covers problem outcomes, the logistic fit, the evidence contract, and evidence-grounded prompts; `backend/test/analysisResultCache.test.js` covers data fingerprints, versioned cache keys, L1/L2 persistence, graceful DB fallback, single-flight deduplication, and failure behaviour. There are no route-level HTTP integration tests, frontend unit tests, or end-to-end tests.
+- **Limited automated tests.** There are 35 offline tests run by `node --test`: `backend/test/aiAnalysis.test.js` (18 tests covering JSON extraction, aggregation, normalisation, and provider failover), `backend/test/analysisEngine.test.js` (11 tests covering problem outcomes, the logistic fit, the evidence contract, and evidence-grounded prompts), and `backend/test/analysisResultCache.test.js` (6 tests covering data fingerprints, versioned cache keys, L1/L2 persistence, graceful DB fallback, single-flight deduplication, and failure behaviour). There are no route-level HTTP integration tests, frontend unit tests, or end-to-end tests.
 - **No CI/CD workflow.** There is no GitHub Actions or equivalent configuration.
-- **Frontend lint is not clean.** `npm run lint` currently reports errors.
+- **Frontend lint is not clean.** `npm run lint` currently reports exactly two errors — `react-refresh/only-export-components` in `frontend/src/context/ratedDataContext.jsx` and `frontend/src/context/topicDataContext.jsx`. Targeted ESLint on other changed files passes.
 - **No backend linting or formatting configuration.**
 - **No TypeScript or runtime schema validation.**
 - **No short-lived Codeforces submission cache.** `problemset.problems`, `user.rating`, and final AI analyses are cached, and prepared evidence is cached for 15 minutes, but `user.status` and `user.info` are fetched live on every base request so the data fingerprint is current. A short TTL cache for `user.status` could be added later if Codeforces latency becomes a bottleneck.
@@ -1564,7 +1585,7 @@ The global limit is 5 requests per minute per IP. An uncached sheet generation u
 - **No request validation** for Codeforces handle format.
 - **No pagination** for very long problem lists.
 - **No Docker or infrastructure-as-code setup.**
-- **Some dead or placeholder code**, including the empty `topicWiseLC.js` route.
+- **Some dead or placeholder code**, including the empty `topicWiseLC.js` route and the unused `react-circular-progressbar` dependency in `frontend/package.json` (not imported under `frontend/src`).
 
 ---
 
@@ -1577,11 +1598,12 @@ Potential next steps, roughly in priority order:
 3. Add request validation and consistent error responses.
 4. Add optional short-lived `user.status` / `user.info` caching and a Redis L2 adapter for high-traffic multi-instance deployments.
 5. Persist reports and support shareable report links (separate from the temporary AI cache).
-6. Add loading skeletons and a proper error boundary.
-7. Extract shared constants (`topicArray`, verdict list, rating bounds) into one module.
-8. Replace the hard-coded top-user snapshot with a live Codeforces leaderboard fetch.
-9. Add LeetCode support if the product direction requires it.
-10. Add rate-limit exemptions or stricter limits only on expensive analysis routes.
+6. Add route-level/top-level React error boundaries and keep refining the existing skeleton states (sheet overview/analysis skeletons and the analytics fallback).
+7. Unify duplicated frontend topic/verdict lists and rating bounds with a shared module — the backend already centralises its vocabulary in `backend/config/analysis.js`, while the frontend still duplicates the topic/tag list.
+8. Add an in-app methodology page for how the analysis is computed; the sheet footer currently links to this README's `#5-how-the-analysis-works` anchor on GitHub.
+9. Replace the hard-coded top-user snapshot with a live Codeforces leaderboard fetch.
+10. Add LeetCode support if the product direction requires it.
+11. Add rate-limit exemptions or stricter limits only on expensive analysis routes.
 
 ---
 
@@ -1631,11 +1653,15 @@ The backend allows 5 requests per minute per IP across all routes. An uncached s
 
 ### Can I use it on my phone?
 
-The layout is responsive: the navbar collapses into a hamburger menu, and the dashboard reflows for narrow screens.
+Yes. The layout is responsive: the navigation collapses into a hamburger menu (the theme switch stays visible), the details form stacks to one column, the dashboard report and top-users rail stack, the rating/topic selector scrolls horizontally with edge fades, the sticky control bar becomes static, and the problem grid drops from three columns to two and then one. The sort menu remains a full keyboard-accessible popup on small screens, and toast containers use 12px side padding.
 
 ### Is the AI analysis saved?
 
 Not as a permanent user report. The final AI output is cached temporarily in the MongoDB `analysis_results` collection so the same Codeforces history does not trigger another LLM call. The cache entry is keyed by mode, handles, data fingerprint, prompt/engine version, and model signature, and expires automatically via a TTL index (24 hours by default). Practice sheets, raw submissions, and analytics are never stored; only aggregate usage counters and this temporary analysis cache are written to MongoDB.
+
+### What happens if MongoDB is unavailable?
+
+The app still works in a degraded mode. The final analysis cache runs L1 in process memory; if L2 MongoDB reads or writes fail, errors are logged and the request continues using L1 or a cache miss, so an analysis can still be generated and cached for the life of the backend process. Usage-counter writes also fail soft and are ignored. The trade-offs are that cache entries do not survive a backend restart or share across backend instances, and counters are not updated until MongoDB is back. Codeforces submission history is fetched live regardless.
 
 ---
 
