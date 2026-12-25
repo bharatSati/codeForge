@@ -10,6 +10,23 @@ import { ThemeContext } from './theme.js'
 
 
 
+function AppLoading() {
+  return (
+    <div className="appLoading" role="status" aria-live="polite">
+      <div className="appLoadingPanel">
+        <span className="appLoadingWordmark" aria-hidden="true">
+          CODE<span className="appLoadingAccent">FORGE</span>
+        </span>
+        <span className="appLoadingTagline" aria-hidden="true">
+          Competitive programming practice sheets
+        </span>
+        <span className="appLoadingBar" aria-hidden="true"><span /></span>
+        <span className="appLoadingStatus">Loading CodeForge…</span>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const { theme } = useContext(ThemeContext);
 
@@ -17,7 +34,7 @@ function App() {
    <>
       <a className="skip-link" href="#main-content">Skip to main content</a>
         <BrowserRouter>
-            <Suspense fallback={<div className="appLoading" role="status" aria-live="polite">Loading CodeForge...</div>}>
+            <Suspense fallback={<AppLoading />}>
               <Routes>
                 <Route path='/' element = {<LandingPage/>}/>
                 <Route path='/enterDetails' element = {<Info/>}/>

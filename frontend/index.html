@@ -2,7 +2,17 @@
 <html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#08080a" />
+    <meta
+      name="description"
+      content="CodeForge turns your Codeforces history into a rating-aware or topic-aware practice sheet with deterministic analytics and AI coaching."
+    />
+    <title>CodeForge — Competitive programming practice sheets</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2308080a'/%3E%3Cpath d='M42 20a16 16 0 1 0 0 24' fill='none' stroke='%23ff4500' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
     <script>
       (function () {
         try {
@@ -10,22 +20,187 @@
           var theme = stored === "light" || stored === "dark" ? stored : "dark";
           document.documentElement.dataset.theme = theme;
           document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", theme === "light" ? "#f3f3f6" : "#08080a");
         } catch (error) {
           document.documentElement.dataset.theme = "dark";
         }
       })();
     </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,100;0,300;0,400;0,500;0,700;0,800;0,900;1,100;1,300;1,400;1,500;1,700;1,800;1,900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
-    <link rel="icon" type="" href="" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>codeforge</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background-color: #08080a;
+      }
+
+      html[data-theme="light"],
+      html[data-theme="light"] body {
+        background-color: #f3f3f6;
+      }
+
+      .appLoading {
+        --loader-bg: #08080a;
+        --loader-text: #f5f5f7;
+        --loader-muted: #b0b0ba;
+        --loader-line: rgba(255, 255, 255, 0.1);
+        --loader-glow-1: rgba(255, 69, 0, 0.12);
+        --loader-glow-2: rgba(255, 69, 0, 0.05);
+        position: relative;
+        isolation: isolate;
+        min-height: 100vh;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        padding: 24px;
+        background-color: var(--loader-bg);
+        color: var(--loader-text);
+        font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      .appLoading::before {
+        content: "";
+        position: absolute;
+        top: calc(-1 * clamp(140px, 28vh, 280px));
+        left: 50%;
+        z-index: -1;
+        width: min(920px, 130vw);
+        height: min(620px, 80vh);
+        pointer-events: none;
+        background: radial-gradient(
+          ellipse at 50% 50%,
+          var(--loader-glow-1) 0%,
+          var(--loader-glow-2) 42%,
+          transparent 70%
+        );
+        transform: translateX(-50%);
+      }
+
+      .appLoadingPanel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: clamp(10px, 1.7vh, 16px);
+        text-align: center;
+        animation: appLoadingFadeIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      .appLoadingWordmark {
+        font-family: "Montserrat", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-size: clamp(40px, 7.4vw, 68px);
+        font-weight: 900;
+        line-height: 0.95;
+        letter-spacing: -0.045em;
+        text-transform: uppercase;
+        color: var(--loader-text);
+      }
+
+      .appLoadingAccent {
+        color: #ff4500;
+      }
+
+      .appLoadingTagline {
+        font-family: "Inter", "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-size: clamp(9.5px, 1.1vw, 11px);
+        font-weight: 700;
+        line-height: 1.5;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--loader-muted);
+      }
+
+      .appLoadingBar {
+        position: relative;
+        width: min(240px, 68vw);
+        height: 2px;
+        margin-top: 4px;
+        overflow: hidden;
+        border-radius: 999px;
+        background-color: var(--loader-line);
+      }
+
+      .appLoadingBar span {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 42%;
+        border-radius: inherit;
+        background: linear-gradient(
+          90deg,
+          rgba(255, 69, 0, 0) 0%,
+          #ff4500 35%,
+          #ff8a5c 65%,
+          rgba(255, 69, 0, 0) 100%
+        );
+        animation: appLoadingSlide 1.25s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+      }
+
+      .appLoadingStatus {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: var(--loader-muted);
+      }
+
+      :root[data-theme="light"] .appLoading {
+        --loader-bg: #f3f3f6;
+        --loader-text: #121216;
+        --loader-muted: #52525d;
+        --loader-line: rgba(16, 16, 24, 0.1);
+        --loader-glow-1: rgba(255, 69, 0, 0.08);
+        --loader-glow-2: rgba(255, 69, 0, 0.035);
+      }
+
+      @keyframes appLoadingSlide {
+        from {
+          transform: translateX(-115%);
+        }
+        to {
+          transform: translateX(345%);
+        }
+      }
+
+      @keyframes appLoadingFadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .appLoadingPanel {
+          animation: none;
+        }
+
+        .appLoadingBar span {
+          width: 55%;
+          animation: none;
+          transform: none;
+        }
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,100;0,300;0,400;0,500;0,700;0,800;0,900;1,100;1,300;1,400;1,500;1,700;1,800;1,900&family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="appLoading" role="status" aria-live="polite">
+        <div class="appLoadingPanel">
+          <span class="appLoadingWordmark" aria-hidden="true">CODE<span class="appLoadingAccent">FORGE</span></span>
+          <span class="appLoadingTagline" aria-hidden="true">Competitive programming practice sheets</span>
+          <span class="appLoadingBar" aria-hidden="true"><span></span></span>
+          <span class="appLoadingStatus">Loading CodeForge…</span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

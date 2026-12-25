@@ -161,15 +161,8 @@ a {
   transform: translateY(0);
 }
 
-.appLoading {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  background: var(--bg);
-  color: var(--text-2);
-  font-family: "DM Sans", sans-serif;
-  font-size: 20px;
-}
+/* The full-load and Suspense loading screen styles live inline in index.html
+   so the branded first paint is immediate, even before the CSS bundle. */
 
 /* App toasts: one CodeForge surface for every type and theme. */
 .Toastify__toast-container {

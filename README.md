@@ -1343,6 +1343,7 @@ codeforge/
 │       └── assets/                 # Icons
 │
 ├── .gitignore
+├── LICENSE                         # MIT licence
 └── README.md
 ```
 
@@ -1672,6 +1673,6 @@ The app still works in a degraded mode. The final analysis cache runs L1 in proc
 - **React, Vite, Express, MongoDB, and the open-source ecosystem** for the underlying stack.
 - **Author/contact:** the navbar links to the author's LinkedIn profile.
 
-No licence file is currently included in the repository. Unless a licence is added, the code should be treated as all rights reserved.
+CodeForge is released under the [MIT License](LICENSE). See the `LICENSE` file in the repository root for the full licence text.
 
 CodeForge is an independent project and is not affiliated with or endorsed by Codeforces.
