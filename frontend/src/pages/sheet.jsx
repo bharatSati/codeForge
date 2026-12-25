@@ -1,6 +1,6 @@
 import "../componentsCSS/sheet.css"
 import { useNavigate } from "react-router-dom"
-import { useState , useContext , useEffect , useMemo } from "react"
+import { useState , useContext , useEffect , useMemo , useRef } from "react"
 import axios from "axios"
 import { RatedDataContext } from "../context/ratedDataContext.jsx"
 import { TopicDataContext } from "../context/topicDataContext.jsx"
@@ -10,6 +10,7 @@ import  ProgressPallete  from '../components/progressPallete.jsx'
 import  QuestionPallete  from '../components/questionPallete.jsx'
 import  Card1  from '../components/card1.jsx'
 import  Navbar  from '../components/navbar.jsx'
+import  SiteFooter  from '../components/siteFooter.jsx'
 import  AdviceBox  from '../components/adviceBox.jsx'
 import  AnalyticsPanel  from '../components/analyticsPanel.jsx'
 import  SelectRandom  from '../components/selectRandom.jsx'
@@ -71,10 +72,15 @@ export default function RatingWiseRoute({flag}){
     const { ratedData } = useContext(RatedDataContext);
     const { topicData } = useContext(TopicDataContext);
     const navigate = useNavigate();
+    const redirectToastShownRef = useRef(false);
     useEffect(()=>{
         if((flag && !ratedData) || (!flag && !topicData)){
             navigate(`/enterDetails?flag=${flag}`);
-            toast.error("Enter Details First");}
+            if (!redirectToastShownRef.current) {
+                redirectToastShownRef.current = true;
+                toast.error("Enter Details First", { toastId: "enter-details-first" });
+            }
+        }
     },[flag, ratedData, topicData, navigate])
     const [ currentRating , setCurrentRating ] = useState(800);
     const [ currentTopic , setCurrentTopic ] = useState("Implementation");
@@ -144,9 +150,14 @@ export default function RatingWiseRoute({flag}){
             ? "The practice sheet is missing a handle, so the analysis could not be requested."
             : analysisState.error)
         : null;
+    const recommendedUnavailable = analysisStatus === "error";
+    const effectiveProblemSort = recommendedUnavailable && problemSort === "recommended"
+        ? "newest"
+        : problemSort;
     const parsed = hasEmbeddedAnalysis
         ? embeddedAnalysis.parsed
         : currentAnalysis?.data?.parsed;
+    const patterns = Array.isArray(parsed?.[2]) ? parsed[2] : [];
     // Analytics are deterministic and arrive with the base sheet response, so
     // they render immediately and never wait on the AI prose request.
     const analytics = activeData?.analytics || currentAnalysis?.data?.analytics || null;
@@ -161,15 +172,16 @@ export default function RatingWiseRoute({flag}){
         [flag, ratedData, currentRating, topicData, selectedTopicIndex]
     );
     const sortedQuestions = useMemo(
-        () => sortProblems(questions, problemSort, problemShuffleSeed),
-        [questions, problemSort, problemShuffleSeed]
+        () => sortProblems(questions, effectiveProblemSort, problemShuffleSeed),
+        [questions, effectiveProblemSort, problemShuffleSeed]
     );
     const selectionKey = flag ? `rating-${currentRating}` : `topic-${currentTopic}`;
     const selectionTitle = flag ? String(currentRating) : formatTopic(currentTopic);
     const selectionLabel = flag ? "Rating band" : "Topic";
-    const problemListKey = `${selectionKey}-${problemSort}-${problemShuffleSeed}`;
+    const problemListKey = `${selectionKey}-${effectiveProblemSort}-${problemShuffleSeed}`;
 
     const changeProblemSort = (value) => {
+        if (value === "recommended" && recommendedUnavailable) return;
         setProblemSort(value);
         if (value === "random") {
             setProblemShuffleSeed((seed) => seed + 1);
@@ -221,6 +233,7 @@ export default function RatingWiseRoute({flag}){
                         />
                         <AdviceBox
                             content = {analysis || ""}
+                            patterns = {patterns}
                             contentKey = {selectionKey}
                             status = {analysisStatus}
                             error = {analysisError}
@@ -239,9 +252,10 @@ export default function RatingWiseRoute({flag}){
                                     </span>
                                 </div>
                                 <ProblemSortControl
-                                    value = {problemSort}
+                                    value = {effectiveProblemSort}
                                     onChange = {changeProblemSort}
                                     onShuffle = {shuffleProblems}
+                                    recommendedUnavailable = {recommendedUnavailable}
                                 />
                             </div>
                             <QuestionPallete key = {problemListKey} questions = {sortedQuestions} />
@@ -254,6 +268,7 @@ export default function RatingWiseRoute({flag}){
                 </div>
             </div>
         </main>
+        <SiteFooter />
         </>
     )
 

@@ -10,11 +10,11 @@
     align-items: center;
     gap: 8px;
     font-family: "Inter", sans-serif;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.16em;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.13em;
     text-transform: uppercase;
-    color: var(--text-3);
+    color: var(--text-2);
 }
 
 .ratingPalleteHeading::before{
@@ -44,6 +44,7 @@
 }
 
 .ratingBoxContainerLevel{
+    position: relative;
     display: flex;
     gap: 2px;
     width: 100%;
@@ -59,20 +60,44 @@
     text-align: center;
 }
 
+.ratingBoxIndicator{
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: 8px;
+    background-color: var(--red);
+    box-shadow: 0 4px 18px rgba(var(--red-rgb), 0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+        transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.18s ease-out;
+    will-change: transform, width, height;
+}
+
+.ratingBoxIndicatorReady{
+    opacity: 1;
+}
+
 .ratingBox,
 .ratingBoxSelected{
+    position: relative;
+    z-index: 1;
     padding: 8px 12px;
     border: 0;
     border-radius: 8px;
     background-color: transparent;
     color: var(--text-2);
     font-family: "DM Sans", sans-serif;
-    font-size: 12.5px;
-    font-weight: 500;
+    font-size: 13px;
+    font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
     cursor: pointer;
-    transition: color 0.18s ease-out, background-color 0.18s ease-out, transform 0.12s ease-out;
+    transition: color 0.32s ease-out, background-color 0.18s ease-out, transform 0.12s ease-out;
 }
 
 .ratingBox:hover{
@@ -81,20 +106,16 @@
 }
 
 .ratingBoxSelected{
-    background-color: var(--red);
+    background-color: transparent;
     color: #fff;
-    font-weight: 600;
-    box-shadow: 0 4px 18px rgba(var(--red-rgb), 0.35);
 }
 
 .ratingBoxSelected:hover{
-    background-color: var(--red);
-    box-shadow: 0 6px 22px rgba(var(--red-rgb), 0.45);
+    background-color: transparent;
     color: #fff;
 }
 
-.ratingBox:active,
-.ratingBoxSelected:active{
+.ratingBox:active{
     transform: scale(0.98);
 }
 
@@ -124,5 +145,13 @@
     .ratingBox,
     .ratingBoxSelected{
         padding: 7px 11px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce){
+    .ratingBoxIndicator,
+    .ratingBox,
+    .ratingBoxSelected{
+        transition: none;
     }
 }

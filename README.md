@@ -106,12 +106,15 @@ A useful way to think about it:
 
 - A fixed, glassy navigation bar with a `CodeForge` wordmark, where `Forge` carries the brand red.
 - Large **CODE FORGE** hero text; hovering inverts the red/white colours.
-- A tagline explaining that EPSILON is rating-wise and DELTA is topic-wise.
+- A single-screen (`100svh`) hero: small mode eyebrow, tagline explaining that EPSILON is rating-wise and DELTA is topic-wise, a primary **Build your practice sheet** action (opens the details form in EPSILON mode), and a secondary **Try Delta — by topic** action (opens it in DELTA mode).
+- A compact facts line (no login required, public Codeforces data, AI analysis is advisory).
+- A soft top-center red glow that drifts very slowly (36s alternate loop, disabled under reduced motion). It is masked to fade in below the fixed navbar, so the translucent glass bar sits over a clean, even backdrop.
+- Nothing below the hero: the landing page stays exactly one viewport tall.
 - Pill navigation links: **EPSILON**, **DELTA**, **CONTACT ME** (LinkedIn). The active route gets a red label, a soft red pill, and a short red underline; external links carry a small arrow.
 - A sun/moon switch on the right toggles the whole app between dark and light themes.
 - On mobile, the links collapse into a hamburger menu; the theme switch stays visible.
 
-The navigation bar is shared by every page. It uses a translucent blurred surface with a hairline border and a soft shadow, so page content scrolls underneath it without a hard seam. The theme switch persists the choice in `localStorage`. On a first visit the app opens in its dark CodeForge palette; choosing light is remembered across reloads. The stored choice is applied before React mounts to avoid a flash of the wrong theme.
+The navigation bar is shared by every page. It uses a translucent blurred surface with a hairline border and a soft shadow, so page content scrolls underneath it without a hard seam. Hovering or keyboard-focusing **Epsilon** shows a small `Rating-wise sheet` tooltip beneath the link, and **Delta** shows `Topic-wise sheet`; both links also carry matching accessible labels. The theme switch persists the choice in `localStorage`. On a first visit the app opens in its dark CodeForge palette; choosing light is remembered across reloads. The stored choice is applied before React mounts to avoid a flash of the wrong theme.
 
 No login is required. The app has no user accounts.
 
@@ -141,15 +144,17 @@ On submit:
 4. On success, the result is stored in React context and the user is redirected to `/epsilon` or `/delta`.
 5. On failure, a toast notification shows the error message.
 
+All toasts share one CodeForge card style (theme surface, hairline border, red icon/progress bar, close button) across success/error and light/dark. Repeated triggers are deduplicated with `toastId` values and a submit lock, so dev StrictMode effects or rapid double submits never stack duplicate notifications.
+
 ### 3.3 Analysis sheet (`/epsilon` or `/delta`)
 
-The sheet is a wide dashboard on the active theme canvas that uses the full viewport width with generous gutters. It opens with a two-column profile header, followed by a sticky control bar for the selector and progress, then a main report panel (analysis + problem grid) beside a top-users side rail. Hierarchy comes from clean borderless surfaces, strong text contrast, consistent spacing, and tight typography. A single brand-red token (`#ff4500`, the same red used by the navbar wordmark) is threaded through the accent dots, selected state, progress, and hover states, while staying an accent rather than a dominant colour. Both themes share one set of CSS custom properties in `index.css`, so switching the `data-theme` attribute re-skins the whole app without duplicating component styles.
+The sheet is a wide dashboard on the active theme canvas that uses the full viewport width with generous gutters. It opens with a two-column profile header, followed by a sticky control bar for the selector and progress, then a main report panel (analysis + problem grid) beside a top-users side rail. Hierarchy comes from clean borderless surfaces, strong text contrast, consistent spacing, and tight typography. Secondary and meta text tokens are deliberately raised in both themes (`--text-3`/`--text-4` in `index.css`) and small labels use heavier weights and slightly larger sizes so no annotation, metadata, footer, or control hint falls below comfortable legibility. A single brand-red token (`#ff4500`, the same red used by the navbar wordmark) is threaded through the accent dots, selected state, progress, and hover states, while staying an accent rather than a dominant colour. Both themes share one set of CSS custom properties in `index.css`, so switching the `data-theme` attribute re-skins the whole app without duplicating component styles.
 
 #### Profile header
 
 On wide screens this is a two-column band: identity on the left, overall assessment on the right. It stacks on smaller screens.
 
-- A large Codeforces avatar with a soft blurred glow, a thin gradient ring, and a low-opacity ambient backdrop of the same image behind the header.
+- A squircle Codeforces avatar with a subtle red-to-neutral gradient ring, linked to the user's Codeforces profile with a small arrow badge and lift-on-hover/focus feedback. If the image cannot be loaded, the tile shows a monogram fallback (the handle's first initial).
 - The handle.
 - A small mode label (`EPSILON · RATING-WISE ANALYSIS` or `DELTA · TOPIC-WISE ANALYSIS`) with a red accent dot.
 - An `Overview` label above the AI's overall assessment (`parsed[0]`), rendered with preserved line breaks.
@@ -168,7 +173,7 @@ Selecting a button changes:
 - The analysis panel (with a short fade-in).
 - The problem grid underneath (cards animate in).
 
-Ratings render as equal-width segments inside one rounded track. Topics wrap as chips inside the same track. On narrow screens the track scrolls horizontally with a soft edge fade. The selected button is shown as a solid brand-red pill with white text and a soft red glow. The first selected value is `800` for EPSILON and `Implementation` for DELTA.
+Ratings render as equal-width segments inside one rounded track. Topics wrap as chips inside the same track. On narrow screens the track scrolls horizontally with a soft edge fade. The selected button is highlighted by a single solid brand-red pill with white text and a soft red glow. Instead of snapping between buttons, that pill is a measured sliding indicator that glides to the newly selected rating or topic (transform, width, and height transition over `0.42s` with an ease-out curve); text color fades in sync, button widths stay stable, and the motion is disabled under reduced motion. The first selected value is `800` for EPSILON and `Implementation` for DELTA.
 
 **Progress indicator**
 
@@ -199,7 +204,9 @@ The sheet opens as soon as the practice-sheet request finishes. The base sheet r
 - If every configured AI provider fails, the overview and analysis show a clear failure reason (for example a rate limit, timeout, invalid provider response, rejected API key, or missing provider key) and a single **Try again** button in the Analysis section; the analytics panel and practice problem grid remain usable.
 - When the analysis succeeds, the overview and advice update in place. The result is cached for future visits.
 
-The analysis is stored in `parsed[1]` and indexed by rating or topic. Changes are announced politely to assistive technology.
+The AI's cross-metric interpretation appears in the Analysis section under **What the pattern says** as 2–3 short insights in an editorial side-label layout, matching the selected-analysis column rather than a separate card. It is stored in `parsed[2]`; the per-selection analysis is stored in `parsed[1]` and indexed by rating or topic. Changes are announced politely to assistive technology.
+
+The **Performance profile** panel ends with **Next up**, the top three ranked recommendations rendered as a flat editorial list rather than mini-dashboard cards: each row has the problem name, rating and topic, a plain-English reason, and the predicted solve chance, separated by hairlines and linked directly to Codeforces. The rows have no background panels, decorative rank badges, uppercase micro-labels, or progress bars; hover and keyboard focus use the brand-red accent and a visible focus outline.
 
 #### Problem grid
 
@@ -208,7 +215,7 @@ Problems are clustered into a responsive card grid — up to three columns on wi
 - A two-digit index badge.
 - A direct link to the Codeforces problem.
 - The **tutor's** success rate on that problem.
-- A `Solution` link to the tutor's Codeforces submission, or `—` when no solution is available.
+- A `Solution` link to the tutor's Codeforces submission, or `—` when no solution is available. Hovering a card or its `Solution` link uses neutral border/surface emphasis rather than turning the link red; the red accent stays reserved for keyboard focus and link titles.
 
 Important: the acceptance ratio is **not** the global Codeforces acceptance rate. It is calculated from the tutor's own attempts:
 
@@ -231,7 +238,7 @@ The Practice problems header includes a compact sort menu. Selecting **Random or
 | **Tutor acceptance: low to high** | Parsed `acceptanceRate` ascending; missing values sort last. |
 | **Random order** | Deterministic seeded Fisher–Yates shuffle using a seed kept in React state, so re-renders do not reshuffle unexpectedly. Selecting Random increments the seed, and the shuffle button rerolls the order. |
 
-The chosen sort mode persists while switching rating/topic selections. Problem cards are keyed by `contestId` + index (when available), allowing the list to reorder cleanly and replay card entry animations when the selection or sort changes.
+The chosen sort mode persists while switching rating/topic selections. If report generation fails, **Recommended** is disabled and the list falls back to **Newest first**; after a successful retry Recommended becomes available again (and is reselected if the user has not chosen another sort). Problem cards are keyed by `contestId` + index (when available), allowing the list to reorder cleanly and replay card entry animations when the selection or sort changes.
 
 #### Top users
 
@@ -245,6 +252,10 @@ Each row shows:
 - Small **EPSILON** and **DELTA** actions
 
 Clicking one of those buttons opens the details form with the friend handle pre-filled. The user still has to enter their own handle.
+
+#### Sheet footer
+
+Both generated sheet pages (`/epsilon` and `/delta`) end with a compact footer aligned to the sheet's content width. It pairs the CodeForge wordmark and a one-line description with three link groups — Practice (Epsilon, Delta), Resources (how the analysis works, GitHub), and Connect (LinkedIn). A meta row below carries the copyright, a Codeforces non-affiliation and advisory disclaimer, and a **Back to top** link. External links open in a new tab.
 
 ### 3.4 Accessibility
 
@@ -260,7 +271,7 @@ The interface is built with keyboard and assistive-technology users in mind:
 - **Progress and advice announcements.** Progress uses `role="status"`, loading uses an `aria-live` status message, and advice changes are announced politely.
 - **Problem-list semantics.** The problem grid exposes list and list-item roles so screen readers can understand its structure.
 - **Reduced motion.** Transitions and smooth scrolling are reduced when the user has `prefers-reduced-motion: reduce` enabled.
-- **Image alternatives.** The user avatar has a descriptive `alt`; decorative top-user avatars use an empty `alt`.
+- **Image alternatives.** The profile avatar is a labelled link to the user's Codeforces profile (with an empty `alt` so assistive technology announces the link label once); decorative top-user avatars use an empty `alt`.
 - **Accessible loading state.** Lazy-loaded pages have a `Suspense` fallback with a live status message instead of a blank screen.
 
 ---
@@ -506,6 +517,34 @@ The engine builds:
 
 The recommended problems are returned as `recommendedProblems` on **both** the base sheet response and the companion analysis response, and the per-rating and per-topic problem buckets are ordered so the highest-ranked recommendations appear first. A compact UI-ready summary is returned as `analytics` on the base sheet response (and repeated on the analysis response for compatibility) and rendered immediately in the frontend analytics panel: ability and confidence, solve-probability curve, comfort/stretch/danger zones, recent form, contest-vs-practice gap, failure mix, topic signals, momentum, tutor coverage, rating history, and ranked recommendations. The prepared context is cached briefly in memory by `backend/services/analysisCache.js` so the base sheet endpoint can respond without waiting for AI and the analysis endpoint does not repeat Codeforces processing on the normal path.
 
+#### 5.8.1 Performance profile metrics explained
+
+The top of the Performance profile panel shows five metric cards. They are computed estimates from the 1PL skill model, not extra Codeforces ratings. The card hints and the **What the pattern says** insights exist so readers do not have to interpret the numbers alone.
+
+| Card | What it means | How it is computed |
+|---|---|---|
+| **Estimated level** | The fitted point on the Codeforces problem-rating scale where the model predicts roughly a 50% chance of eventually solving a rated problem. It is the player's problem-solving ability estimate, not a predicted contest rating or an official Codeforces value. | 1PL logistic likelihood over every rated problem the player attempted, where a success means eventually accepted (`outcome = 1`). Recency-weighted with a 180-day half-life by default (`SKILL_RECENCY_HALF_LIFE_DAYS`), at most 4,000 problem states (`SKILL_MAX_STATES_PER_FIT`), a 2% lapse term (`SKILL_SOLVE_LAPSE`), and a weak prior around the player's current rating. |
+| **± uncertainty** | The standard error around the estimated level: the approximate error margin for that estimate. About a 68% interval, not a 95% interval. Lower confidence or a large margin means treat the estimate as noisy. | Derived from the model's Fisher information for the fitted slope plus the prior precision: `1 / sqrt(information + 1 / priorSd²)`. Confidence labels use effective sample size and this standard error (`high` ≥ 40 and SE ≤ 80; `medium` ≥ 15 and SE ≤ 160; otherwise `low`). |
+| **+N vs current rating** | How far the estimated level sits above or below the player's official current Codeforces rating. A positive number is a readiness signal: the player's problem-solving evidence looks stronger than their rating. It is **not** a predicted rating gain. | `Estimate level − current rating` (`gapToCurrentRating`). |
+| **Current rating · Peak** | The official Codeforces current and maximum rating from the profile. | Direct profile fields (`rating`, `maxRating`). Peak equals current when the player is at their all-time high. |
+| **Recent form** | Whether recent attempts look stronger or weaker than the player's long-run history. Positive means recent performance is above the career baseline; the value is in rating points and is usually much smaller than the level itself. | `recently-weighted ability − uniformly weighted ability` (`formDelta`). Both fits use the same accepted-problem outcomes and fixed scale; only the weighting changes. |
+| **Contest gap** | How the player performs on problems attempted in live contests compared with practice attempts. The hint shows both fitted levels (`Contest X · practice Y`); a negative gap means contest execution is below practice level. If either group has fewer than 10 problems, the model reports that side as too small instead of inventing a comparison. | `contest ability − practice ability` (`contestVsPracticeDelta`). Contest outcomes count a problem as solved if any submission to it in a contest was accepted; practice outcomes use non-contest attempts. Each is fitted separately with the overall scale fixed and a prior around overall ability. |
+| **First-try level** | The ability estimate when only first-submission solves count. Comparing it with **Estimated level** shows how much the player's eventual-solve level depends on retrying and debugging. | Same model and recency weighting, but the success indicator is `firstTryOutcome` (`1` only when the first submission to a problem was accepted). Any retry counts as a failure even if the problem was solved later. |
+
+Two cautions apply to all of these cards: the model only sees problem ratings, verdicts, attempts, timestamps, and contest/practice flags, so it cannot tell whether an editorial or hint was used; and a practice estimate can look high if the player sticks to familiar topics. The cards are diagnostic signals, not ground truth.
+
+##### What the pattern says
+
+The Analysis section adds an AI-written **What the pattern says** block above the selected rating/topic analysis. It renders 2–3 plain-English insights as short paragraphs beside a left label, using the same editorial two-column rhythm as the selection analysis below (no bullets or separate card). Each insight connects at least two metrics and explains the implication instead of repeating one number. Typical combinations are:
+
+- estimated level versus current rating (practice ability far above contest rating);
+- eventual-solve level versus first-try level (how much the level depends on retries);
+- contest ability versus practice ability (contest execution gap);
+- recent form versus career baseline;
+- strongest or weakest topic/band signals where confidence is adequate.
+
+The block is generated from the same computed evidence pack as the rest of the report; it is never hardcoded in the frontend. If the skill model is unavailable or confidence is low, the prompt requires the AI to say the sample is noisy instead of overclaiming. The backend requires a substantive 2–3 insight pattern summary in the response (prompt version `epsilon-prompt-v2` / `delta-prompt-v2`) and treats a missing or trivially short summary as an invalid provider response, so provider fallback applies. The finished insights are stored in `parsed[2]` alongside the overall assessment (`parsed[0]`) and per-selection items (`parsed[1]`), and the frontend hides the block until the analysis is ready.
+
 ### 5.9 Caching and optimization
 
 The guiding rule is: **generate sheets on demand, cache expensive AI analysis persistently.**
@@ -521,7 +560,7 @@ The guiding rule is: **generate sheets on demand, cache expensive AI analysis pe
 #### What is and is not persisted
 
 - **Practice sheets are never stored in MongoDB.** They are deterministic and cheap, so each base request regenerates the sheet, analytics, and recommendations from the fetched Codeforces data.
-- **Only the final successful AI analysis is persisted.** The LLM output (`parsed` overall + 28 rating or 20 topic items, plus `provider`) is stored in MongoDB collection `analysis_results`; raw submissions, evidence packs, analytics, and the sheet are not persisted.
+- **Only the final successful AI analysis is persisted.** The LLM output (`parsed`: overall assessment, 28 rating or 20 topic items, and the 2–3 pattern bullets, plus `provider`) is stored in MongoDB collection `analysis_results`; raw submissions, evidence packs, analytics, and the sheet are not persisted.
 - MongoDB creates a TTL index on `expiresAt` (`expireAfterSeconds: 0`), so expired entries are removed automatically. The backend also checks `expiresAt` on read, so an entry is never served after its TTL even if MongoDB's background TTL monitor has not deleted it yet.
 
 #### Deterministic cache key and data fingerprint
@@ -539,7 +578,7 @@ mode + user + tutor + dataFingerprint + promptVersion + engineVersion + modelSig
   - contest rating history length, latest contest ID, timestamp, and new rating
   - total problems in the problemset snapshot
 - The fingerprint deliberately **excludes wall-clock timestamps** such as `evidence.generatedAt` and "days since activity" derived from `Date.now()`. Unchanged Codeforces history therefore keeps the same key, while a new submission, rating change, profile change, or problemset refresh that changes the problem count produces a new key.
-- `promptVersion` is exported by each prompt module (`epsilon-prompt-v1` / `delta-prompt-v1`). Bump it whenever the prompt or output contract changes.
+- `promptVersion` is exported by each prompt module (`epsilon-prompt-v2` / `delta-prompt-v2`). Bump it whenever the prompt or output contract changes.
 - `engineVersion` is the evidence engine version (`skill-v1`) from the evidence payload.
 - `modelSignature` includes the configured provider order, model IDs, and Groq reasoning effort (`getAnalysisConfigSignature()`), so changing `GROQ_MODEL`, `GEMINI_MODEL`, `AI_PROVIDER_ORDER`, or `GROQ_REASONING_EFFORT` invalidates cached results automatically.
 
@@ -554,10 +593,10 @@ Stored document shape:
   user: "alice",
   tutor: "bob",
   dataFingerprint: "<32-char sha256 prefix>",
-  promptVersion: "epsilon-prompt-v1",
+  promptVersion: "epsilon-prompt-v2",
   engineVersion: "skill-v1",
   modelSignature: "groq:openai/gpt-oss-120b:low|gemini:gemini-3.8-flash",
-  parsed: [/* overall string + 28 or 20 item objects */],
+  parsed: [/* overall string, 28 or 20 item objects, 2-3 pattern bullets */],
   provider: "groq",
   updatedAt: Date,
   expiresAt: Date
@@ -618,6 +657,9 @@ The prompt asks for **one JSON object**:
 ```json
 {
   "overall": "Overall assessment...",
+  "patterns": [
+    "A cross-metric pattern bullet connecting at least two computed signals..."
+  ],
   "items": [
     { "rating": 800, "analysis": "Per-rating analysis..." }
   ]
@@ -629,7 +671,10 @@ For DELTA, each item uses a `topic` key instead of `rating`. The service strips 
 ```text
 [0] Overall assessment (string)
 [1] Per-rating or per-topic analysis (array of objects)
+[2] "What the pattern says" bullets (array of 2-3 strings)
 ```
+
+The prompts request 2–3 substantive pattern bullets (each one sentence of 18–35 words, synthesizing at least two metrics) and the normaliser rejects responses with fewer than two bullets or trivially short bullets. That rejection is treated like any other invalid provider output, so Groq's failure falls over to Gemini and both failing surfaces the normal error state; no hardcoded pattern text is substituted.
 
 Both providers are called with JSON output mode enabled (`response_format` for Groq, `responseMimeType` for Gemini) to reduce malformed responses. Groq requests use the GPT-OSS reasoning controls (`reasoning_effort: low` by default, reasoning hidden from the response) and a 4,096-token completion budget. Low is deliberate: on the on-demand 8k-token-per-minute tier, the completion budget is part of the TPM check, and `medium` reasoning can exhaust the completion budget on a full 28-band report before valid JSON is emitted (Groq returns `json_validate_failed`). Keeping the prompt near 3.9k tokens and reasoning low leaves room for the full report. If Groq still rejects the JSON, the provider layer retries once with `low` reasoning and without `response_format` before falling back to Gemini. Transient HTTP errors (`429`, `500`, `502`, `503`, `504`) and network failures also get one automatic retry; `429` responses honour Groq's `retry-after` window (up to 30 seconds) so a second analysis within the same rate-limit minute can still succeed, while other transient errors retry after one second. Timeouts and client errors do not retry. Each provider request times out after 30 seconds, and the frontend aborts the analysis request after 80 seconds so the UI always reaches an error state instead of loading forever. The route responses also include an `aiProvider` field (`"groq"` or `"gemini"`) so the active provider is visible while debugging.
 
@@ -780,7 +825,11 @@ On a cache hit the same response has:
 {
   "analysisPending": false,
   "analysis": {
-    "parsed": ["alice, overview...", [/* 28 rating items */]],
+    "parsed": [
+      "alice, overview...",
+      [/* 28 rating items */],
+      [/* 2-3 "What the pattern says" bullets */]
+    ],
     "aiProvider": "groq",
     "cached": true
   }
@@ -820,6 +869,10 @@ Returns the **EPSILON** overview, per-rating analysis, analytics summary, and ra
         "rating": 800,
         "analysis": "1. The dominant verdict at this rating is WRONG_ANSWER..."
       }
+    ],
+    [
+      "Your estimated level sits far above your current rating, so your practice strength is not yet showing up in contests.",
+      "Most eventual solves need retries, which means first-attempt accuracy is much lower than your overall solve level."
     ]
   ],
   "analytics": {
@@ -863,6 +916,7 @@ Returns the **EPSILON** overview, per-rating analysis, analytics summary, and ra
 
 - `parsed[0]` is the overall assessment.
 - `parsed[1][0]` is the analysis for 800, `parsed[1][1]` for 900, and so on through 3500.
+- `parsed[2]` is the 2–3 bullet **What the pattern says** summary, rendered above the selected analysis in the Analysis section.
 - `aiProvider` is `"groq"` or `"gemini"` and identifies which provider produced the analysis.
 - `cached` is `true` when the result came from the persistent L1/L2 cache without calling a provider, and `false` when this request generated a new result. Cache hits are instant and return the same `parsed`/`aiProvider`.
 - `recommendedProblems` is the ranked list produced by the evidence engine. It contains the predicted solve probability, tutor effort, global solve count, and a short reason for each recommendation.
@@ -943,6 +997,10 @@ Returns the **DELTA** overview, per-topic analysis, analytics summary, and ranke
         "topic": "implementation",
         "analysis": "1. The dominant verdict in this topic is WRONG_ANSWER..."
       }
+    ],
+    [
+      "Your estimated level sits far above your current rating, so your practice strength is not yet showing up in contests.",
+      "Most eventual solves need retries, which means first-attempt accuracy is much lower than your overall solve level."
     ]
   ],
   "analytics": {
@@ -978,6 +1036,7 @@ Returns the **DELTA** overview, per-topic analysis, analytics summary, and ranke
 **Notes:**
 
 - `parsed[1]` is index-aligned with the 20-topic list.
+- `parsed[2]` is the 2–3 bullet **What the pattern says** summary, with the same meaning and validation as in EPSILON.
 - `cached`, `recommendedProblems`, and `analytics` have the same meanings and shapes as in the EPSILON analysis response.
 - The cache key includes mode `delta`, so EPSILON and DELTA results never collide even for the same handles and data fingerprint.
 

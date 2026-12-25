@@ -1,6 +1,6 @@
 import "../componentsCSS/info.css"
 import  Navbar  from '../components/navbar.jsx'
-import { useState , useContext } from 'react'
+import { useState , useContext , useRef } from 'react'
 import { useNavigate , useLocation } from "react-router-dom";
 import { toast } from 'react-toastify';
 import { RatedDataContext } from "../context/ratedDataContext.jsx";
@@ -18,21 +18,26 @@ export default function Info(){
     const [user,setUser] = useState("");
     const [friend,setFriend] = useState(()=>params.get("friend") || "");
     const [loading,setLoading] = useState(false)
+    const submittingRef = useRef(false);
 
     let handleSubmit = async (event)=>{
         event.preventDefault();
-        setLoading(true);
+        if (submittingRef.current) {
+            return;
+        }
         if(!user || !friend){
-            toast.error("name cannot be empty")
-            setLoading(false);
-            return;}
+            toast.error("name cannot be empty", { toastId: "details-empty" });
+            return;
+        }
+        submittingRef.current = true;
+        setLoading(true);
         const endpoint = flag ? "ratedQuestions" : "topicWiseCF";
         let result;
         try {
             result = await axios.get(
                 `${API_BASE_URL}/${endpoint}/${encodeURIComponent(user)}/${encodeURIComponent(friend)}`
             );
-            toast.success("Sheet Generated Successfully");
+            toast.success("Sheet Generated Successfully", { toastId: "sheet-generated" });
             if(flag){
                 setRatedData(result.data);
                 navigate("/epsilon");}
@@ -42,8 +47,9 @@ export default function Info(){
         }
         catch(error){ 
             const message = error.response?.data?.message;
-            toast.error(message || "Server Error");
+            toast.error(message || "Server Error", { toastId: "details-error" });
         }
+        submittingRef.current = false;
         setLoading(false);
     }
      

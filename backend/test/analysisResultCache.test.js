@@ -97,7 +97,7 @@ test("analysis result key is deterministic, sanitized, and versioned", () => {
         user: "Alice",
         tutor: "Bob",
         dataFingerprint: "a".repeat(32),
-        promptVersion: "epsilon-prompt-v1",
+        promptVersion: "epsilon-prompt-v2",
         engineVersion: "skill-v1",
         modelSignature: "groq:openai/gpt-oss-120b:low|gemini:gemini-3.8-flash",
     };
@@ -106,7 +106,7 @@ test("analysis result key is deterministic, sanitized, and versioned", () => {
     assert.match(key, /^[0-9a-f]{64}$/);
     assert.equal(key, buildAnalysisResultKey({ ...baseInput, user: "alice", tutor: "bob" }));
     assert.notEqual(key, buildAnalysisResultKey({ ...baseInput, dataFingerprint: "b".repeat(32) }));
-    assert.notEqual(key, buildAnalysisResultKey({ ...baseInput, promptVersion: "epsilon-prompt-v2" }));
+    assert.notEqual(key, buildAnalysisResultKey({ ...baseInput, promptVersion: "epsilon-prompt-v3" }));
     assert.notEqual(key, buildAnalysisResultKey({ ...baseInput, engineVersion: "skill-v2" }));
     assert.notEqual(
         key,

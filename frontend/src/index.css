@@ -18,11 +18,11 @@
   --line-strong: rgba(255, 255, 255, 0.16);
   --text: #f5f5f7;
   --text-2: #c6c6cd;
-  --text-3: #96969f;
-  --text-4: #6d6d76;
+  --text-3: #b0b0ba;
+  --text-4: #8c8c97;
   --nav-bg: rgba(9, 9, 12, 0.86);
   --nav-border: rgba(255, 255, 255, 0.08);
-  --nav-link: rgba(255, 255, 255, 0.68);
+  --nav-link: rgba(255, 255, 255, 0.82);
   --nav-link-hover: #ffffff;
   --nav-hover-bg: rgba(255, 255, 255, 0.06);
   --nav-brand: #f5f5f7;
@@ -32,7 +32,11 @@
   --inset-shadow: rgba(0, 0, 0, 0.25);
   --highlight: rgba(255, 255, 255, 0.05);
   --shadow-rgb: 0, 0, 0;
-  --avatar-backdrop: 0.28;
+  --shadow-panel: inset 0 1px 0 var(--highlight), 0 30px 70px rgba(var(--shadow-rgb), 0.32);
+  --shadow-side: 0 24px 60px rgba(var(--shadow-rgb), 0.32), inset 0 1px 0 var(--highlight);
+  --shadow-toolbar: 0 22px 45px -24px rgba(var(--shadow-rgb), 0.9), inset 0 1px 0 var(--highlight);
+  --shadow-menu: 0 18px 42px rgba(var(--shadow-rgb), 0.42), inset 0 1px 0 var(--highlight);
+  --shadow-popover: 0 16px 40px rgba(var(--shadow-rgb), 0.22);
   --glow-1: 0.11;
   --glow-2: 0.05;
   --glow-3: 0.045;
@@ -50,16 +54,16 @@
   --surface: #ffffff;
   --surface-2: #f6f6f9;
   --surface-3: #eeeef3;
-  --line: rgba(16, 16, 24, 0.1);
-  --line-soft: rgba(16, 16, 24, 0.06);
-  --line-strong: rgba(16, 16, 24, 0.18);
+  --line: rgba(16, 16, 24, 0.08);
+  --line-soft: rgba(16, 16, 24, 0.05);
+  --line-strong: rgba(16, 16, 24, 0.14);
   --text: #121216;
   --text-2: #3d3d48;
-  --text-3: #62626d;
-  --text-4: #8a8a95;
+  --text-3: #52525d;
+  --text-4: #6b6b77;
   --nav-bg: rgba(255, 255, 255, 0.88);
-  --nav-border: rgba(16, 16, 24, 0.08);
-  --nav-link: rgba(16, 16, 24, 0.62);
+  --nav-border: rgba(16, 16, 24, 0.06);
+  --nav-link: rgba(16, 16, 24, 0.78);
   --nav-link-hover: #0c0c10;
   --nav-hover-bg: rgba(16, 16, 24, 0.05);
   --nav-brand: #121216;
@@ -68,8 +72,12 @@
   --track-bg: rgba(16, 16, 24, 0.045);
   --inset-shadow: rgba(16, 16, 24, 0.08);
   --highlight: rgba(255, 255, 255, 0.75);
-  --shadow-rgb: 22, 22, 35;
-  --avatar-backdrop: 0.16;
+  --shadow-rgb: 16, 16, 24;
+  --shadow-panel: 0 1px 2px rgba(16, 16, 24, 0.03), 0 8px 24px rgba(16, 16, 24, 0.05);
+  --shadow-side: 0 1px 2px rgba(16, 16, 24, 0.03), 0 8px 24px rgba(16, 16, 24, 0.05);
+  --shadow-toolbar: 0 1px 0 rgba(16, 16, 24, 0.03), 0 10px 22px -16px rgba(16, 16, 24, 0.22);
+  --shadow-menu: 0 10px 26px rgba(16, 16, 24, 0.1), 0 2px 6px rgba(16, 16, 24, 0.05);
+  --shadow-popover: 0 12px 28px rgba(16, 16, 24, 0.12), 0 2px 6px rgba(16, 16, 24, 0.05);
   --glow-1: 0.07;
   --glow-2: 0.035;
   --glow-3: 0.03;
@@ -161,6 +169,93 @@ a {
   color: var(--text-2);
   font-family: "DM Sans", sans-serif;
   font-size: 20px;
+}
+
+/* App toasts: one CodeForge surface for every type and theme. */
+.Toastify__toast-container {
+  --toastify-toast-width: min(360px, calc(100vw - 24px));
+  padding: 0;
+  font-family: "DM Sans", sans-serif;
+}
+
+.Toastify .Toastify__toast {
+  min-height: 54px;
+  margin-bottom: 10px;
+  padding: 13px 34px 13px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background-color: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-popover);
+  font-family: "DM Sans", sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.Toastify .Toastify__toast-theme--light,
+.Toastify .Toastify__toast-theme--dark,
+.Toastify .Toastify__toast-theme--colored,
+.Toastify .Toastify__toast-theme--light.Toastify__toast--default,
+.Toastify .Toastify__toast-theme--dark.Toastify__toast--default {
+  border: 1px solid var(--line-strong);
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+.Toastify .Toastify__toast-body {
+  margin: 0;
+  padding: 0;
+  font-family: "DM Sans", sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.Toastify .Toastify__toast-icon {
+  width: 18px;
+  margin-inline-end: 11px;
+}
+
+.Toastify .Toastify__toast-icon svg {
+  fill: var(--red);
+}
+
+.Toastify .Toastify__close-button {
+  top: 9px;
+  right: 9px;
+  color: var(--text-3);
+  opacity: 1;
+  transition: color 0.16s ease;
+}
+
+.Toastify .Toastify__close-button:hover,
+.Toastify .Toastify__close-button:focus-visible {
+  color: var(--text);
+  opacity: 1;
+}
+
+.Toastify .Toastify__progress-bar--wrp {
+  height: 3px;
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+
+.Toastify .Toastify__progress-bar--wrp .Toastify__progress-bar--bg {
+  background-color: var(--line-soft);
+  opacity: 1;
+}
+
+.Toastify .Toastify__toast .Toastify__progress-bar {
+  background: var(--red);
+  opacity: 1;
+}
+
+@media (max-width: 480px) {
+  .Toastify__toast-container {
+    padding: 12px;
+  }
 }
 
 /* Theme switching: the View Transitions path crossfades the whole page from a

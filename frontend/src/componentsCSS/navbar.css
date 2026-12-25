@@ -29,17 +29,34 @@
 }
 
 .branding{
+    position: relative;
     display: inline-flex;
     align-items: center;
     margin-right: auto;
     min-width: 0;
     color: var(--nav-brand);
     border-radius: 6px;
-    transition: opacity 0.16s ease;
 }
 
-.branding:hover{
-    opacity: 0.76;
+.branding::after{
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -6px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: var(--red);
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+}
+
+.branding:hover::after,
+.branding:focus-visible::after{
+    transform: scaleX(1);
+    transform-origin: left;
 }
 
 .brandText{
@@ -69,13 +86,11 @@
     padding: 8px 11px;
     border-radius: 6px;
     font-family: "Inter", sans-serif;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 13.5px;
+    font-weight: 600;
     letter-spacing: -0.005em;
     color: var(--nav-link);
-    transition:
-        color 0.16s ease,
-        background-color 0.16s ease;
+    transition: color 0.16s ease;
 }
 
 .navBarButton::after{
@@ -88,28 +103,79 @@
     border-radius: 2px;
     background-color: var(--red);
     transform: scaleX(0);
-    transform-origin: center;
-    transition: transform 0.2s ease;
+    transform-origin: right;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
 }
 
-.navBarButton:hover{
+.navBarButton:hover,
+.navBarButton:focus-visible{
     color: var(--nav-link-hover);
-    background-color: var(--nav-hover-bg);
+    background-color: transparent;
+}
+
+.navBarButtonHint{
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 50%;
+    z-index: 70;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background-color: var(--surface);
+    box-shadow: var(--shadow-popover);
+    font-family: "DM Sans", sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: 0;
+    white-space: nowrap;
+    color: var(--text-2);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, -4px);
+    transition:
+        opacity 0.16s ease,
+        transform 0.16s ease,
+        visibility 0.16s ease;
+}
+
+.navBarButtonHint::before{
+    content: "";
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background-color: var(--red);
+}
+
+.navBarButton:hover .navBarButtonHint,
+.navBarButton:focus-visible .navBarButtonHint{
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+}
+
+.navBarButton:hover::after,
+.navBarButton:focus-visible::after,
+.navBarButton.active::after{
+    transform: scaleX(1);
+    transform-origin: left;
 }
 
 .navBarButton.active{
     color: var(--text);
 }
 
-.navBarButton.active::after{
-    transform: scaleX(1);
-}
-
 .navBarButtonArrow{
     width: 11px;
-    height: 11px;
+    height: 12px;
     margin-left: 1px;
-    opacity: 0.55;
+    opacity: 0.72;
     transition:
         transform 0.16s ease,
         opacity 0.16s ease;
@@ -129,6 +195,7 @@
 /* Theme switch */
 
 .themeToggle{
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -141,14 +208,38 @@
     cursor: pointer;
     transition:
         color 0.16s ease,
-        background-color 0.16s ease,
         border-color 0.16s ease;
 }
 
-.themeToggle:hover{
+.themeToggle::after,
+.fullMenuButton::after{
+    content: "";
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 3px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: var(--red);
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+}
+
+.themeToggle:hover,
+.themeToggle:focus-visible{
     color: var(--text);
     border-color: var(--line-strong);
-    background-color: var(--nav-hover-bg);
+    background-color: transparent;
+}
+
+.themeToggle:hover::after,
+.themeToggle:focus-visible::after,
+.fullMenuButton:hover::after,
+.fullMenuButton:focus-visible::after{
+    transform: scaleX(1);
+    transform-origin: left;
 }
 
 .themeToggleIcon{
@@ -183,6 +274,7 @@
 /* Mobile menu button */
 
 .fullMenuButton{
+    position: relative;
     display: none;
     align-items: center;
     justify-content: center;
@@ -194,14 +286,14 @@
     color: var(--text-2);
     transition:
         color 0.16s ease,
-        background-color 0.16s ease,
         border-color 0.16s ease;
 }
 
-.fullMenuButton:hover{
+.fullMenuButton:hover,
+.fullMenuButton:focus-visible{
     color: var(--text);
     border-color: var(--line-strong);
-    background-color: var(--nav-hover-bg);
+    background-color: transparent;
 }
 
 .fullMenuIcon{
@@ -224,7 +316,7 @@
     border: 1px solid var(--line);
     border-radius: 12px;
     background-color: var(--surface);
-    box-shadow: 0 16px 40px rgba(var(--shadow-rgb), 0.22);
+    box-shadow: var(--shadow-popover);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -243,28 +335,50 @@
 }
 
 .verticalBarButton{
+    position: relative;
     display: flex;
     align-items: center;
     padding: 10px 12px;
     border-radius: 7px;
     font-family: "Inter", sans-serif;
-    font-size: 13.5px;
-    font-weight: 500;
+    font-size: 14px;
+    font-weight: 600;
     letter-spacing: -0.005em;
     color: var(--nav-link);
-    transition:
-        color 0.16s ease,
-        background-color 0.16s ease;
+    transition: color 0.16s ease;
 }
 
-.verticalBarButton:hover{
+.verticalBarButton::before{
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 9px;
+    bottom: 9px;
+    width: 2px;
+    border-radius: 2px;
+    background-color: var(--red);
+    transform: scaleY(0);
+    transform-origin: bottom;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+}
+
+.verticalBarButton:hover,
+.verticalBarButton:focus-visible{
     color: var(--nav-link-hover);
-    background-color: var(--nav-hover-bg);
+    background-color: transparent;
+}
+
+.verticalBarButton:hover::before,
+.verticalBarButton:focus-visible::before,
+.verticalBarButton.active::before{
+    transform: scaleY(1);
+    transform-origin: top;
 }
 
 .verticalBarButton.active{
     color: var(--text);
-    background-color: var(--nav-hover-bg);
+    background-color: transparent;
 }
 
 @media (max-width: 800px){
@@ -288,5 +402,16 @@
 
     .brandText{
         font-size: 18px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce){
+    .branding::after,
+    .navBarButton::after,
+    .navBarButtonHint,
+    .themeToggle::after,
+    .fullMenuButton::after,
+    .verticalBarButton::before{
+        transition: none;
     }
 }

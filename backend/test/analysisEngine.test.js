@@ -349,12 +349,16 @@ test("prompts switch to the evidence pack when it is supplied", () => {
     assert.match(ratedPrompt, /CLARITY RULES/);
     assert.match(ratedPrompt, /exactly three paragraphs/);
     assert.match(ratedPrompt, /"overall":"[^"]*\\n\\n/);
+    assert.match(ratedPrompt, /"patterns":\[/);
+    assert.match(ratedPrompt, /WHAT THE PATTERN SAYS/);
     assert.match(topicPrompt, /TOPIC TABLE/);
     assert.match(topicPrompt, /EVIDENCE \(JSON\)/);
     assert.match(topicPrompt, /EXACTLY 20 objects/);
     assert.match(topicPrompt, /CLARITY RULES/);
     assert.match(topicPrompt, /exactly three paragraphs/);
     assert.match(topicPrompt, /"overall":"[^"]*\\n\\n/);
+    assert.match(topicPrompt, /"patterns":\[/);
+    assert.match(topicPrompt, /WHAT THE PATTERN SAYS/);
 });
 
 test("normalisers reject a systematically too-brief analysis", () => {
@@ -373,6 +377,10 @@ test("normalisers reject a systematically too-brief analysis", () => {
     assert.throws(
         () => ratedAI.normaliseRatingAnalysis({
             overall: "alice, test.",
+            patterns: [
+                "Your eventual solve level is much higher than your first-try level across bands.",
+                "Your contest level trails your practice level by a wide margin.",
+            ],
             items: [1200, 1300, 1400, 1500].map((rating) => ({ rating, analysis: "Too short." })),
         }, evidence),
         /too brief/
@@ -388,7 +396,14 @@ test("normalisers do not label an omitted band or topic as absent evidence", () 
     });
 
     const [, ratingItems] = ratedAI.normaliseRatingAnalysis(
-        { overall: "alice, test.", items: [{ rating: 1200, analysis: "Present." }] },
+        {
+            overall: "alice, test.",
+            patterns: [
+                "Your eventual solve level is much higher than your first-try level across bands.",
+                "Your contest level trails your practice level by a wide margin.",
+            ],
+            items: [{ rating: 1200, analysis: "Present." }],
+        },
         evidence
     );
     assert.match(
@@ -401,7 +416,14 @@ test("normalisers do not label an omitted band or topic as absent evidence", () 
     );
 
     const [, topicItems] = topicAI.normaliseTopicAnalysis(
-        { overall: "alice, test.", items: [{ topic: "math", analysis: "Present." }] },
+        {
+            overall: "alice, test.",
+            patterns: [
+                "Your eventual solve level is much higher than your first-try level across bands.",
+                "Your contest level trails your practice level by a wide margin.",
+            ],
+            items: [{ topic: "math", analysis: "Present." }],
+        },
         evidence
     );
     assert.match(

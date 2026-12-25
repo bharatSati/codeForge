@@ -2,7 +2,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import "../componentsCSS/problemSort.css";
 import { PROBLEM_SORT_OPTIONS } from "../utils/problemSort.js";
 
-export default function ProblemSortControl({ value, onChange, onShuffle }) {
+export default function ProblemSortControl({
+    value,
+    onChange,
+    onShuffle,
+    recommendedUnavailable = false,
+}) {
     const [open, setOpen] = useState(false);
     const rootRef = useRef(null);
     const triggerRef = useRef(null);
@@ -34,9 +39,15 @@ export default function ProblemSortControl({ value, onChange, onShuffle }) {
 
     useEffect(() => {
         if (!open) return;
-        const targetIndex = focusIndexRef.current ?? selectedIndex;
+        const preferred = focusIndexRef.current ?? selectedIndex;
         focusIndexRef.current = null;
-        itemRefs.current[targetIndex]?.focus();
+        const target = itemRefs.current[preferred];
+        if (target && !target.disabled) {
+            target.focus();
+            return;
+        }
+        const firstEnabled = itemRefs.current.find((item) => item && !item.disabled);
+        firstEnabled?.focus();
     }, [open, selectedIndex]);
 
     const openMenu = (focusIndex = selectedIndex) => {
@@ -67,27 +78,35 @@ export default function ProblemSortControl({ value, onChange, onShuffle }) {
     };
 
     const handleMenuKeyDown = (event) => {
-        const activeIndex = itemRefs.current.findIndex(
-            (item) => item === document.activeElement
+        const enabledIndices = itemRefs.current.reduce((indices, item, index) => {
+            if (item && !item.disabled) indices.push(index);
+            return indices;
+        }, []);
+        if (!enabledIndices.length) return;
+
+        const activeIndex = enabledIndices.findIndex(
+            (index) => itemRefs.current[index] === document.activeElement
         );
-        const lastIndex = PROBLEM_SORT_OPTIONS.length - 1;
+        const position = activeIndex >= 0 ? activeIndex : 0;
 
         switch (event.key) {
             case "ArrowDown":
                 event.preventDefault();
-                itemRefs.current[activeIndex >= lastIndex ? 0 : activeIndex + 1]?.focus();
+                itemRefs.current[enabledIndices[(position + 1) % enabledIndices.length]]?.focus();
                 break;
             case "ArrowUp":
                 event.preventDefault();
-                itemRefs.current[activeIndex <= 0 ? lastIndex : activeIndex - 1]?.focus();
+                itemRefs.current[
+                    enabledIndices[(position - 1 + enabledIndices.length) % enabledIndices.length]
+                ]?.focus();
                 break;
             case "Home":
                 event.preventDefault();
-                itemRefs.current[0]?.focus();
+                itemRefs.current[enabledIndices[0]]?.focus();
                 break;
             case "End":
                 event.preventDefault();
-                itemRefs.current[lastIndex]?.focus();
+                itemRefs.current[enabledIndices[enabledIndices.length - 1]]?.focus();
                 break;
             case "Escape":
                 event.preventDefault();
@@ -173,6 +192,7 @@ export default function ProblemSortControl({ value, onChange, onShuffle }) {
                 >
                     {PROBLEM_SORT_OPTIONS.map((option, index) => {
                         const selected = option.value === value;
+                        const unavailable = option.value === "recommended" && recommendedUnavailable;
                         return (
                             <button
                                 key={option.value}
@@ -182,12 +202,18 @@ export default function ProblemSortControl({ value, onChange, onShuffle }) {
                                 type="button"
                                 role="menuitemradio"
                                 aria-checked={selected}
+                                disabled={unavailable}
                                 tabIndex={-1}
-                                className={`problemSortOption${selected ? " problemSortOptionSelected" : ""}`}
+                                title={unavailable
+                                    ? "Recommendations are unavailable because report generation failed."
+                                    : undefined}
+                                className={`problemSortOption${selected ? " problemSortOptionSelected" : ""}${unavailable ? " problemSortOptionDisabled" : ""}`}
                                 onClick={() => selectOption(option.value)}
                             >
                                 <span>{option.label}</span>
-                                {selected && (
+                                {unavailable ? (
+                                    <span className="problemSortOptionNote">Unavailable</span>
+                                ) : selected ? (
                                     <svg
                                         className="problemSortCheck"
                                         viewBox="0 0 12 12"
@@ -202,7 +228,7 @@ export default function ProblemSortControl({ value, onChange, onShuffle }) {
                                             strokeLinejoin="round"
                                         />
                                     </svg>
-                                )}
+                                ) : null}
                             </button>
                         );
                     })}

@@ -925,53 +925,52 @@ export default function AnalyticsPanel({
                         <h3 className="analyticsLabel">Next up</h3>
                         <span className="analyticsSectionMeta">Ranked practice priorities</span>
                     </div>
-                    <div className="analyticsNextList">
-                        {recommendations.slice(0, 3).map((problem, index) => {
+                    <ol className="analyticsNextList">
+                        {recommendations.slice(0, 3).map((problem) => {
                             const probability = clamp(
                                 toNumber(problem.predictedSolveProbability) ?? 0,
                                 0,
                                 1
                             );
-                            const probabilityWidth = clamp(probability * 100, 4, 100);
                             const href = `https://codeforces.com/contest/${problem.contestId}/problem/${problem.index}`;
                             return (
-                                <a
+                                <li
                                     key={problem.key || `${problem.contestId}-${problem.index}`}
-                                    className="analyticsNextItem"
-                                    href={href}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    title={problem.reason || `Open ${problem.name} on Codeforces`}
-                                    aria-label={`Open problem ${problem.name} on Codeforces. ${formatPercent(probability)} predicted chance to solve.`}
+                                    className="analyticsNextRow"
                                 >
-                                    <span className="analyticsNextTop">
-                                        <span className="analyticsNextIndex" aria-hidden="true">
-                                            {String(index + 1).padStart(2, "0")}
+                                    <a
+                                        className="analyticsNextItem"
+                                        href={href}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title={problem.reason || `Open ${problem.name} on Codeforces`}
+                                        aria-label={`Open problem ${problem.name} on Codeforces. ${formatNumber(problem.rating)} rated ${formatTopic(problem.topic || "mixed")}. ${formatPercent(probability)} predicted chance to solve.`}
+                                    >
+                                        <span className="analyticsNextMain">
+                                            <span className="analyticsNextTitle">
+                                                <strong className="analyticsNextName">{problem.name}</strong>
+                                                <span className="analyticsNextMeta">
+                                                    <span>{formatNumber(problem.rating)}</span>
+                                                    <i aria-hidden="true" />
+                                                    <span>{formatTopic(problem.topic || "mixed")}</span>
+                                                </span>
+                                            </span>
+                                            {problem.reason ? (
+                                                <span className="analyticsNextReason">{problem.reason}</span>
+                                            ) : null}
                                         </span>
-                                        <span className="analyticsNextArrow" aria-hidden="true">↗</span>
-                                    </span>
-                                    <strong className="analyticsNextName">{problem.name}</strong>
-                                    <span className="analyticsNextMeta">
-                                        <span>{formatNumber(problem.rating)}</span>
-                                        <i aria-hidden="true" />
-                                        <span>{formatTopic(problem.topic || "mixed")}</span>
-                                    </span>
-                                    {problem.reason ? (
-                                        <span className="analyticsNextReason">{problem.reason}</span>
-                                    ) : null}
-                                    <span className="analyticsNextChance">
-                                        <span className="analyticsNextChanceHead">
-                                            <span>Predicted solve chance</span>
-                                            <strong>{formatPercent(probability)}</strong>
+                                        <span className="analyticsNextAside">
+                                            <span className="analyticsNextChance">
+                                                <strong>{formatPercent(probability)}</strong>
+                                                <span>solve chance</span>
+                                            </span>
+                                            <span className="analyticsNextArrow" aria-hidden="true">↗</span>
                                         </span>
-                                        <span className="analyticsNextChanceTrack" aria-hidden="true">
-                                            <span style={{ width: `${probabilityWidth}%` }} />
-                                        </span>
-                                    </span>
-                                </a>
+                                    </a>
+                                </li>
                             );
                         })}
-                    </div>
+                    </ol>
                 </div>
             ) : null}
 

@@ -26,7 +26,7 @@ function App() {
               </Routes>
             </Suspense>
         </BrowserRouter>
-      <ToastContainer position="top-right" autoClose={3000} theme={theme} />
+      <ToastContainer position="top-right" autoClose={3000} theme={theme} className="appToastContainer" />
     </>
   )
 }

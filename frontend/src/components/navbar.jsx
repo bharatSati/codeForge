@@ -31,8 +31,24 @@ export default function Navbar(){
                 </NavLink>
 
                 <nav className="navLinks" aria-label="Primary">
-                    <NavLink className="navBarButton" to="/epsilon" onClick={closeMenu}>Epsilon</NavLink>
-                    <NavLink className="navBarButton" to="/delta" onClick={closeMenu}>Delta</NavLink>
+                    <NavLink
+                        className="navBarButton"
+                        to="/epsilon"
+                        onClick={closeMenu}
+                        aria-label="Epsilon — rating-wise sheet"
+                    >
+                        Epsilon
+                        <span className="navBarButtonHint" aria-hidden="true">Rating-wise sheet</span>
+                    </NavLink>
+                    <NavLink
+                        className="navBarButton"
+                        to="/delta"
+                        onClick={closeMenu}
+                        aria-label="Delta — topic-wise sheet"
+                    >
+                        Delta
+                        <span className="navBarButtonHint" aria-hidden="true">Topic-wise sheet</span>
+                    </NavLink>
                     <a className="navBarButton navBarButtonExternal" href="https://www.linkedin.com/in/bharatsati/" target="_blank" rel="noopener noreferrer">
                         Contact
                         <svg className="navBarButtonArrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

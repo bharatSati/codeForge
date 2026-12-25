@@ -3,6 +3,7 @@ import { formatProvider, splitParagraphs } from "../utils/text.js"
 
 export default function AdviceBox({
     content,
+    patterns = [],
     contentKey,
     status = "ready",
     error,
@@ -14,6 +15,9 @@ export default function AdviceBox({
     const isLoading = status === "loading";
     const isError = status === "error";
     const paragraphs = splitParagraphs(content);
+    const patternBullets = Array.isArray(patterns)
+        ? patterns.filter((entry) => typeof entry === "string" && entry.trim())
+        : [];
     const providerLabel = formatProvider(provider);
 
     return(
@@ -55,6 +59,18 @@ export default function AdviceBox({
                 </div>
             ) : (
                 <>
+                    {patternBullets.length ? (
+                        <section className="advicePatterns" aria-labelledby="advice-patterns-heading">
+                            <h3 id="advice-patterns-heading" className="advicePatternsHeading">
+                                What the pattern says
+                            </h3>
+                            <div className="advicePatternsContent">
+                                {patternBullets.map((pattern, index) => (
+                                    <p key={index} className="advicePatternsText">{pattern}</p>
+                                ))}
+                            </div>
+                        </section>
+                    ) : null}
                     <div className="adviceBody" key={contentKey}>
                         {selectionTitle ? (
                             <aside className="adviceSelection" aria-label="Current selection">

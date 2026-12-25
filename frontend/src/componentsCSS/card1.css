@@ -9,27 +9,6 @@
     border-bottom: 1px solid var(--line-soft);
 }
 
-.card1Backdrop{
-    position: absolute;
-    top: -110px;
-    left: -120px;
-    z-index: -1;
-    width: 620px;
-    height: 400px;
-    opacity: var(--avatar-backdrop);
-    filter: blur(85px) saturate(155%);
-    -webkit-mask-image: radial-gradient(closest-side, #000 0%, transparent 100%);
-    mask-image: radial-gradient(closest-side, #000 0%, transparent 100%);
-    pointer-events: none;
-    transition: opacity 0.3s ease;
-}
-
-.card1Backdrop img{
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
 .card1Top{
     position: relative;
     z-index: 1;
@@ -42,36 +21,81 @@
 .imgContainer{
     position: relative;
     flex: none;
-    width: 140px;
-    height: 140px;
-    border-radius: 30px;
-    background-color: var(--surface-3);
-    box-shadow:
-        0 26px 55px rgba(var(--shadow-rgb), 0.42),
-        0 0 50px rgba(var(--red-rgb), 0.12);
+    width: 160px;
+    height: 160px;
+    padding: 4px;
+    border-radius: 42px;
+    background: linear-gradient(
+        140deg,
+        rgba(var(--red-rgb), 1) 0%,
+        rgba(var(--red-rgb), 0.45) 34%,
+        var(--line-strong) 68%,
+        var(--line) 100%
+    );
+    text-decoration: none;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.imgGlow{
-    position: absolute;
-    inset: -18%;
-    z-index: 0;
-    width: 136%;
-    height: 136%;
-    object-fit: cover;
-    border-radius: 50%;
-    filter: blur(30px) saturate(160%);
-    opacity: 0.45;
-    pointer-events: none;
+a.imgContainer:hover,
+a.imgContainer:focus-visible{
+    transform: translateY(-2px);
+}
+
+.imgContainer:focus-visible{
+    outline: 2px solid var(--red);
+    outline-offset: 4px;
 }
 
 .imgMain{
-    position: relative;
-    z-index: 1;
     display: block;
     width: 100%;
     height: 100%;
+    border-radius: 38px;
+    background-color: var(--surface-2);
     object-fit: cover;
-    border-radius: inherit;
+    object-position: center 22%;
+}
+
+.imgFallback{
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 38px;
+    background: linear-gradient(160deg, var(--surface-2), var(--surface-3));
+    font-family: "Inter", sans-serif;
+    font-size: 50px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    color: var(--text-3);
+    user-select: none;
+}
+
+.imgBadge{
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 3px solid var(--bg);
+    border-radius: 50%;
+    background-color: var(--red);
+    color: #fff;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+}
+
+.imgBadgeArrow{
+    width: 14px;
+    height: 14px;
+}
+
+a.imgContainer:hover .imgBadge,
+a.imgContainer:focus-visible .imgBadge{
+    transform: scale(1.1) translate(1px, -1px);
 }
 
 .card1Identity{
@@ -84,10 +108,10 @@
     gap: 8px;
     margin-bottom: 10px;
     font-family: "Inter", sans-serif;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.16em;
-    color: var(--text-3);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.13em;
+    color: var(--text-2);
 }
 
 .card1Eyebrow::before{
@@ -124,11 +148,11 @@
     align-items: center;
     gap: 8px;
     font-family: "Inter", sans-serif;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.16em;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.13em;
     text-transform: uppercase;
-    color: var(--text-3);
+    color: var(--text-2);
 }
 
 .card1SummaryLabel::before{
@@ -147,7 +171,7 @@
     max-width: 78ch;
     font-family: "DM Sans", sans-serif;
     font-size: 15px;
-    font-weight: 400;
+    font-weight: 450;
     line-height: 1.72;
     color: var(--text-2);
 }
@@ -214,6 +238,36 @@
     }
 }
 
+@media (max-width: 1200px){
+    .imgContainer{
+        width: 136px;
+        height: 136px;
+        padding: 3px;
+        border-radius: 36px;
+    }
+
+    .imgMain,
+    .imgFallback{
+        border-radius: 33px;
+    }
+
+    .imgFallback{
+        font-size: 42px;
+    }
+
+    .imgBadge{
+        right: -3px;
+        bottom: -3px;
+        width: 30px;
+        height: 30px;
+    }
+
+    .imgBadgeArrow{
+        width: 12px;
+        height: 12px;
+    }
+}
+
 @media (max-width: 900px){
     .card1{
         grid-template-columns: 1fr;
@@ -222,9 +276,23 @@
     }
 
     .imgContainer{
-        width: 116px;
-        height: 116px;
-        border-radius: 26px;
+        width: 120px;
+        height: 120px;
+        border-radius: 32px;
+    }
+
+    .imgMain,
+    .imgFallback{
+        border-radius: 29px;
+    }
+
+    .imgFallback{
+        font-size: 38px;
+    }
+
+    .imgBadge{
+        width: 28px;
+        height: 28px;
     }
 }
 
@@ -239,14 +307,36 @@
     }
 
     .imgContainer{
-        width: 88px;
-        height: 88px;
-        border-radius: 22px;
+        width: 92px;
+        height: 92px;
+        border-radius: 26px;
+    }
+
+    .imgMain,
+    .imgFallback{
+        border-radius: 23px;
+    }
+
+    .imgFallback{
+        font-size: 30px;
+    }
+
+    .imgBadge{
+        right: -2px;
+        bottom: -2px;
+        width: 24px;
+        height: 24px;
+        border-width: 2px;
+    }
+
+    .imgBadgeArrow{
+        width: 10px;
+        height: 10px;
     }
 
     .card1Eyebrow{
         margin-bottom: 7px;
-        font-size: 9px;
+        font-size: 10px;
     }
 
     .card1Name{

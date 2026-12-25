@@ -12,6 +12,11 @@ const { TOPICS, ANALYSED_RATINGS } = require("../config/analysis");
 const ratedAI = require("../routes/ratedQuestionsAI");
 const topicAI = require("../routes/topicWiseAI");
 
+const PATTERNS = [
+    "Your practice solve level is far above your contest rating, which points to live contest execution as the main gap.",
+    "Most eventual solves need retries, so first-attempt accuracy is much lower than your overall solve level.",
+];
+
 const VERDICTS = [
     "MEMORY_LIMIT_EXCEEDED",
     "WRONG_ANSWER",
@@ -79,32 +84,37 @@ test("topic data is summarised without generating conclusions", () => {
 test("rating normalisation fills the full 800-3500 range", () => {
     const raw = {
         overall: "alice, your problem-solving data has been compiled.",
+        patterns: PATTERNS,
         items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
     };
 
-    const [overall, items] = ratedAI.normaliseRatingAnalysis(raw);
+    const [overall, items, patterns] = ratedAI.normaliseRatingAnalysis(raw);
     assert.equal(overall, raw.overall);
     assert.equal(items.length, ANALYSED_RATINGS.length);
     assert.equal(items.find((item) => item.rating === 1200).analysis, raw.items[0].analysis);
     assert.match(items.find((item) => item.rating === 800).analysis, /No rated attempts/);
+    assert.deepEqual(patterns, PATTERNS);
 });
 
 test("topic normalisation fills the full topic list", () => {
     const raw = {
         overall: "alice, here is your topic-wise analysis.",
+        patterns: PATTERNS,
         items: [{ topic: "DP", analysis: "DP submissions fail late." }],
     };
 
-    const [overall, items] = topicAI.normaliseTopicAnalysis(raw);
+    const [overall, items, patterns] = topicAI.normaliseTopicAnalysis(raw);
     assert.equal(overall, raw.overall);
     assert.equal(items.length, TOPICS.length);
     assert.equal(items.find((item) => item.topic === "dp").analysis, raw.items[0].analysis);
     assert.match(items.find((item) => item.topic === "implementation").analysis, /No rated attempts/);
+    assert.deepEqual(patterns, PATTERNS);
 });
 
 test("normalisers preserve paragraph breaks while cleaning excess whitespace", () => {
     const [ratedOverall] = ratedAI.normaliseRatingAnalysis({
         overall: "  alice, you are solid at easy problems.  \r\n\r\n\r\n  Your main blocker is late-stage debugging.  ",
+        patterns: PATTERNS,
         items: [{ rating: 1200, analysis: "  Late-stage failures dominate.  Focus on edge cases.  " }],
     });
     assert.equal(
@@ -114,9 +124,51 @@ test("normalisers preserve paragraph breaks while cleaning excess whitespace", (
 
     const [topicOverall] = topicAI.normaliseTopicAnalysis({
         overall: "  alice, math is a clear strength.   \n\n\n  DP needs work.  ",
+        patterns: PATTERNS,
         items: [{ topic: "dp", analysis: "  Failures arrive late.  Slow down on edge cases.  " }],
     });
     assert.equal(topicOverall, "alice, math is a clear strength.\n\nDP needs work.");
+});
+
+test("normalisers require a substantive pattern summary", () => {
+    assert.throws(
+        () => ratedAI.normaliseRatingAnalysis({
+            overall: "alice, test.",
+            items: [{ rating: 1200, analysis: "Present." }],
+        }),
+        /missing the pattern summary/
+    );
+    assert.throws(
+        () => topicAI.normaliseTopicAnalysis({
+            overall: "alice, test.",
+            patterns: ["Too short."],
+            items: [{ topic: "math", analysis: "Present." }],
+        }),
+        /missing the pattern summary|too brief/
+    );
+    assert.throws(
+        () => ratedAI.normaliseRatingAnalysis({
+            overall: "alice, test.",
+            patterns: ["Short one here.", "Another short bullet here."],
+            items: [{ rating: 1200, analysis: "Present." }],
+        }),
+        /too brief/
+    );
+
+    const [, , patterns] = ratedAI.normaliseRatingAnalysis({
+        overall: "alice, test.",
+        patterns: [
+            "  - One pattern explaining two metrics together in a full sentence.  ",
+            "* Another pattern linking practice and contest behavior in plain words.",
+        ],
+        items: [{ rating: 1200, analysis: "Present." }],
+    }, {
+        ratingProfile: [{ rating: 1200, attempted: 1 }],
+    });
+    assert.deepEqual(patterns, [
+        "One pattern explaining two metrics together in a full sentence.",
+        "Another pattern linking practice and contest behavior in plain words.",
+    ]);
 });
 
 test("Groq failure falls back to Gemini", async (t) => {
@@ -135,6 +187,7 @@ test("Groq failure falls back to Gemini", async (t) => {
     const calls = [];
     const modelJson = {
         overall: "alice, your problem-solving data has been compiled.",
+        patterns: PATTERNS,
         items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
     };
 
@@ -182,6 +235,7 @@ test("Groq success does not call Gemini", async (t) => {
     const calls = [];
     const modelJson = {
         overall: "alice, your problem-solving data has been compiled.",
+        patterns: PATTERNS,
         items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
     };
 
@@ -223,6 +277,7 @@ test("Groq retries without response_format when the model rejects it", async (t)
     const calls = [];
     const modelJson = {
         overall: "alice, your problem-solving data has been compiled.",
+        patterns: PATTERNS,
         items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
     };
 
@@ -271,6 +326,7 @@ test("a transient provider 503 is retried once before failing over", async (t) =
     const calls = [];
     const modelJson = {
         overall: "alice, your problem-solving data has been compiled.",
+        patterns: PATTERNS,
         items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
     };
 
@@ -315,6 +371,7 @@ test("a Groq 429 honours the retry-after window before retrying", async (t) => {
     const calls = [];
     const modelJson = {
         overall: "alice, your problem-solving data has been compiled.",
+        patterns: PATTERNS,
         items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
     };
 
@@ -365,6 +422,7 @@ test("Groq retries with cheaper reasoning when JSON validation fails", async (t)
     const calls = [];
     const modelJson = {
         overall: "alice, your problem-solving data has been compiled.",
+        patterns: PATTERNS,
         items: [{ rating: 1200, analysis: "WA dominates and tests pass deeply." }],
     };
 

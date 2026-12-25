@@ -189,8 +189,8 @@
 
 .analyticsErrorTitle{
     font-family: "Inter", sans-serif;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: 13.5px;
+    font-weight: 700;
     letter-spacing: -0.01em;
     color: var(--text);
 }
@@ -198,9 +198,10 @@
 .analyticsErrorMessage{
     max-width: 72ch;
     font-family: "DM Sans", sans-serif;
-    font-size: 12.5px;
+    font-size: 13px;
+    font-weight: 500;
     line-height: 1.55;
-    color: var(--text-3);
+    color: var(--text-2);
     overflow-wrap: anywhere;
 }
 
@@ -239,8 +240,8 @@
 .analyticsMeta{
     max-width: 62ch;
     font-family: "DM Sans", sans-serif;
-    font-size: 11.5px;
-    font-weight: 400;
+    font-size: 12px;
+    font-weight: 500;
     line-height: 1.55;
     letter-spacing: 0.005em;
     color: var(--text-3);
@@ -270,12 +271,12 @@
     align-items: flex-start;
     min-height: 27px;
     font-family: "Inter", sans-serif;
-    font-size: 9.5px;
-    font-weight: 600;
+    font-size: 10.5px;
+    font-weight: 700;
     line-height: 1.4;
-    letter-spacing: 0.09em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--text-3);
+    color: var(--text-2);
     overflow-wrap: anywhere;
 }
 
@@ -295,7 +296,8 @@
 
 .analyticsStatHint{
     font-family: "DM Sans", sans-serif;
-    font-size: 11px;
+    font-size: 12px;
+    font-weight: 500;
     line-height: 1.5;
     color: var(--text-3);
     overflow-wrap: anywhere;
@@ -338,11 +340,11 @@
     align-items: center;
     gap: 8px;
     font-family: "Inter", sans-serif;
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.15em;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--text-3);
+    color: var(--text-2);
     white-space: nowrap;
 }
 
@@ -358,7 +360,8 @@
 .analyticsSectionMeta{
     min-width: 0;
     font-family: "DM Sans", sans-serif;
-    font-size: 10.5px;
+    font-size: 11.5px;
+    font-weight: 500;
     line-height: 1.45;
     text-align: right;
     color: var(--text-3);
@@ -395,10 +398,10 @@
 }
 
 .analyticsCurveAxisLabel{
-    fill: var(--text-3);
+    fill: var(--text-2);
     font-family: "Inter", sans-serif;
-    font-size: 11.5px;
-    font-weight: 500;
+    font-size: 12px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
 
@@ -459,7 +462,7 @@
 .analyticsCurveMarkerLabel{
     fill: var(--text-2);
     font-family: "Inter", sans-serif;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
@@ -514,22 +517,22 @@
     gap: 6px;
     min-width: 0;
     font-family: "Inter", sans-serif;
-    font-size: 9px;
-    font-weight: 600;
+    font-size: 9.5px;
+    font-weight: 700;
     line-height: 1.35;
-    letter-spacing: 0.07em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--text-3);
+    color: var(--text-2);
 }
 
 .analyticsZoneRange{
     font-family: "Inter", sans-serif;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.015em;
     font-variant-numeric: tabular-nums;
-    color: var(--text-2);
+    color: var(--text);
 }
 
 .analyticsDot{
@@ -553,7 +556,8 @@
 
 .analyticsLine{
     font-family: "DM Sans", sans-serif;
-    font-size: 12px;
+    font-size: 12.5px;
+    font-weight: 500;
     line-height: 1.55;
     color: var(--text-2);
     overflow-wrap: anywhere;
@@ -561,7 +565,8 @@
 
 .analyticsEmptyState{
     font-family: "DM Sans", sans-serif;
-    font-size: 12.5px;
+    font-size: 13px;
+    font-weight: 500;
     line-height: 1.6;
     color: var(--text-3);
 }
@@ -597,12 +602,12 @@
 
 .analyticsMomentumLabel{
     font-family: "Inter", sans-serif;
-    font-size: 9px;
-    font-weight: 600;
+    font-size: 10px;
+    font-weight: 700;
     line-height: 1.35;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--text-3);
+    color: var(--text-2);
     overflow-wrap: anywhere;
 }
 
@@ -653,11 +658,11 @@
 
 .analyticsBandRange{
     font-family: "DM Sans", sans-serif;
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 700;
     line-height: 1.25;
     font-variant-numeric: tabular-nums;
-    color: var(--text-2);
+    color: var(--text);
 }
 
 .analyticsBandMeta{
@@ -665,7 +670,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: "DM Sans", sans-serif;
-    font-size: 10.5px;
+    font-size: 11.5px;
+    font-weight: 500;
     font-style: normal;
     line-height: 1.35;
     color: var(--text-3);
@@ -697,7 +703,7 @@
 
 .analyticsFailureRow{
     display: grid;
-    grid-template-columns: minmax(86px, 1.05fr) minmax(36px, 1.35fr) auto;
+    grid-template-columns: minmax(98px, 1.05fr) minmax(36px, 1.35fr) auto;
     align-items: center;
     gap: 10px;
     min-width: 0;
@@ -708,7 +714,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: "DM Sans", sans-serif;
-    font-size: 12.5px;
+    font-size: 13px;
+    font-weight: 500;
     color: var(--text-2);
 }
 
@@ -748,16 +755,16 @@
 }
 
 .analyticsFailureValue strong{
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 700;
     line-height: 1.2;
-    color: var(--text-2);
+    color: var(--text);
 }
 
 .analyticsFailureValue em{
     font-style: normal;
-    font-size: 9.5px;
-    font-weight: 500;
+    font-size: 11px;
+    font-weight: 600;
     line-height: 1.2;
     color: var(--text-3);
 }
@@ -771,11 +778,11 @@
 .analyticsMicroLabel{
     display: block;
     font-family: "Inter", sans-serif;
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: var(--text-3);
+    color: var(--text-2);
 }
 
 .analyticsTopicList{
@@ -813,9 +820,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: "DM Sans", sans-serif;
-    font-size: 13px;
+    font-size: 13.5px;
+    font-weight: 500;
     line-height: 1.25;
-    color: var(--text-2);
+    color: var(--text);
 }
 
 .analyticsTopicMeta{
@@ -823,7 +831,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: "DM Sans", sans-serif;
-    font-size: 10.5px;
+    font-size: 11.5px;
+    font-weight: 500;
     line-height: 1.35;
     color: var(--text-3);
 }
@@ -834,19 +843,19 @@
     align-items: baseline;
     gap: 7px;
     font-family: "Inter", sans-serif;
-    font-size: 11px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
 }
 
 .analyticsTopicNums strong{
-    font-weight: 600;
-    color: var(--text-2);
+    font-weight: 700;
+    color: var(--text);
 }
 
 .analyticsTopicNums em{
     font-style: normal;
-    font-size: 10px;
-    font-weight: 500;
+    font-size: 11px;
+    font-weight: 600;
     color: var(--red);
 }
 
@@ -858,7 +867,8 @@
 
 .analyticsStrength{
     font-family: "DM Sans", sans-serif;
-    font-size: 12.5px;
+    font-size: 13px;
+    font-weight: 500;
     color: var(--text-2);
     white-space: nowrap;
 }
@@ -873,10 +883,10 @@
     margin-left: 4px;
     font-style: normal;
     font-family: "Inter", sans-serif;
-    font-size: 10px;
-    font-weight: 600;
+    font-size: 11px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
-    color: var(--text-3);
+    color: var(--text-2);
 }
 
 .analyticsCoverageLine{
@@ -898,7 +908,8 @@
 
 .analyticsCoverageLine span{
     font-family: "DM Sans", sans-serif;
-    font-size: 11.5px;
+    font-size: 12.5px;
+    font-weight: 500;
     line-height: 1.45;
     color: var(--text-2);
 }
@@ -966,60 +977,57 @@
 }
 
 .analyticsNextList{
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--line-soft);
+}
+
+.analyticsNextRow{
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.analyticsNextRow:last-child{
+    border-bottom: 0;
 }
 
 .analyticsNextItem{
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 28px;
     min-width: 0;
-    padding: 14px 16px;
-    border: 1px solid var(--line-soft);
-    border-radius: 12px;
-    background-color: var(--surface-2);
+    padding: 13px 2px;
+    color: inherit;
     text-decoration: none;
-    transition:
-        border-color 0.18s ease-out,
-        background-color 0.18s ease-out;
-}
-
-.analyticsNextItem:hover,
-.analyticsNextItem:focus-visible{
-    border-color: rgba(var(--red-rgb), 0.32);
-    background-color: var(--surface-3);
 }
 
 .analyticsNextItem:focus-visible{
     outline: 2px solid var(--red);
-    outline-offset: 3px;
+    outline-offset: 2px;
+    border-radius: 4px;
 }
 
-.analyticsNextTop{
+.analyticsNextMain{
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
 }
 
-.analyticsNextIndex{
-    flex: none;
-    font-family: "Inter", sans-serif;
-    font-size: 10px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.06em;
-    color: var(--red);
+.analyticsNextTitle{
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 10px;
+    min-width: 0;
 }
 
 .analyticsNextName{
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-family: "DM Sans", sans-serif;
-    font-size: 13.5px;
+    font-size: 14.5px;
     font-weight: 600;
     line-height: 1.35;
     color: var(--text);
@@ -1032,16 +1040,17 @@
 }
 
 .analyticsNextMeta{
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 7px;
-    min-width: 0;
+    gap: 6px;
+    flex: none;
     font-family: "Inter", sans-serif;
-    font-size: 10px;
+    font-size: 11.5px;
+    font-weight: 500;
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
     color: var(--text-3);
+    white-space: nowrap;
 }
 
 .analyticsNextMeta i{
@@ -1052,69 +1061,60 @@
 }
 
 .analyticsNextReason{
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    min-height: 2.9em;
+    max-width: 72ch;
     font-family: "DM Sans", sans-serif;
-    font-size: 11.5px;
-    line-height: 1.45;
-    color: var(--text-3);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--text-2);
     overflow-wrap: anywhere;
     text-wrap: pretty;
+    transition: color 0.18s ease-out;
+}
+
+.analyticsNextItem:hover .analyticsNextReason,
+.analyticsNextItem:focus-visible .analyticsNextReason{
+    color: var(--text);
+}
+
+.analyticsNextAside{
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
 }
 
 .analyticsNextChance{
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-top: auto;
-    padding-top: 2px;
+    align-items: flex-end;
+    gap: 1px;
+    text-align: right;
+    white-space: nowrap;
 }
 
-.analyticsNextChanceHead{
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
+.analyticsNextChance strong{
     font-family: "Inter", sans-serif;
-    font-size: 9px;
+    font-size: 16px;
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-3);
-}
-
-.analyticsNextChanceHead strong{
-    font-size: 11px;
-    font-weight: 600;
+    line-height: 1.2;
     letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
-    color: var(--text-2);
+    color: var(--text);
 }
 
-.analyticsNextChanceTrack{
-    display: block;
-    height: 3px;
-    border-radius: 999px;
-    background-color: var(--track-bg);
-    overflow: hidden;
-}
-
-.analyticsNextChanceTrack span{
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background-color: var(--red);
-    transform-origin: left center;
-    animation: analyticsGrow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+.analyticsNextChance span{
+    font-family: "DM Sans", sans-serif;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--text-3);
 }
 
 .analyticsNextArrow{
     flex: none;
     font-family: "DM Sans", sans-serif;
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 500;
     line-height: 1;
     color: var(--text-3);
@@ -1138,7 +1138,8 @@
     padding-top: 14px;
     border-top: 1px solid var(--line-soft);
     font-family: "DM Sans", sans-serif;
-    font-size: 11px;
+    font-size: 12px;
+    font-weight: 500;
     line-height: 1.5;
     color: var(--text-3);
 }
@@ -1204,12 +1205,6 @@
     }
 }
 
-@media (max-width: 1020px){
-    .analyticsNextList{
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
 @media (max-width: 780px){
     .analyticsPanel{
         gap: 16px;
@@ -1221,8 +1216,8 @@
     }
 
     .analyticsStatLabel{
-        font-size: 9.5px;
-        letter-spacing: 0.08em;
+        font-size: 10.5px;
+        letter-spacing: 0.06em;
     }
 
     .analyticsStats{
@@ -1277,9 +1272,39 @@
         padding-top: 18px;
     }
 
-    .analyticsNextList{
-        grid-template-columns: 1fr;
+    .analyticsNext{
         gap: 10px;
+        padding-top: 18px;
+    }
+
+    .analyticsNextItem{
+        gap: 6px 16px;
+        padding: 12px 2px;
+    }
+
+    .analyticsNextName{
+        font-size: 14px;
+    }
+
+    .analyticsNextReason{
+        font-size: 13px;
+        line-height: 1.48;
+    }
+
+    .analyticsNextAside{
+        gap: 10px;
+    }
+
+    .analyticsNextChance strong{
+        font-size: 15.5px;
+    }
+
+    .analyticsNextChance span{
+        font-size: 11px;
+    }
+
+    .analyticsNextArrow{
+        font-size: 15px;
     }
 }
 
