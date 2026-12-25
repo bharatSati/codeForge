@@ -215,6 +215,7 @@ test("Groq failure falls back to Gemini", async (t) => {
     });
 
     assert.equal(result.provider, "gemini");
+    assert.equal(result.model, "gemini-3.8-flash");
     assert.equal(result.parsed[1].length, ANALYSED_RATINGS.length);
     assert.equal(calls.filter((url) => url.includes("api.groq.com")).length, 1);
     assert.equal(calls.filter((url) => url.includes("generativelanguage")).length, 1);
@@ -260,6 +261,7 @@ test("Groq success does not call Gemini", async (t) => {
     });
 
     assert.equal(result.provider, "groq");
+    assert.equal(result.model, "openai/gpt-oss-120b");
     assert.equal(calls.filter((url) => url.includes("generativelanguage")).length, 0);
 });
 

@@ -21,11 +21,18 @@ export function formatTopic(value) {
     return TOPIC_LABELS[key] || titleCase(value);
 }
 
-export function formatProvider(provider) {
-    if (!provider) return null;
-    if (provider === "groq") return "Groq";
-    if (provider === "gemini") return "Gemini";
-    return titleCase(provider);
+const DEFAULT_PROVIDER_MODELS = {
+    groq: "openai/gpt-oss-120b",
+    gemini: "gemini-3.8-flash",
+};
+
+export function formatModel(model, provider) {
+    if (model) {
+        const label = String(model).trim().replace(/^models\//, "").trim();
+        if (label) return label;
+    }
+    const providerKey = String(provider || "").trim().toLowerCase();
+    return DEFAULT_PROVIDER_MODELS[providerKey] || null;
 }
 
 /**

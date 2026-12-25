@@ -7,6 +7,7 @@ const { buildAnalysisEvidence, buildAnalyticsSummary } = require("../services/an
 const {
     getAIErrorDetails,
     getAnalysisConfigSignature,
+    getProviderModel,
 } = require("../services/aiAnalysis");
 const { fetchUserRating, getProblemsetMetadata } = require("../services/codeforcesData");
 const {
@@ -372,7 +373,8 @@ router.get("/:user/:tutor/analysis", async (req, res) => {
         return res.status(statusCode).json({ type: 4, code, message });
     }
 
-    const { parsed, provider: aiProvider, cached } = aiResult;
+    const { parsed, provider: aiProvider, model, cached } = aiResult;
+    const aiModel = model || getProviderModel(aiProvider);
 
     res.status(200).json({
         type: 1,
@@ -380,6 +382,7 @@ router.get("/:user/:tutor/analysis", async (req, res) => {
         sheetId: prepared.sheetId,
         parsed,
         aiProvider,
+        aiModel,
         cached,
         analytics: prepared.analytics,
         recommendedProblems: prepared.recommendedProblems,
@@ -415,6 +418,7 @@ router.get("/:user/:tutor", async (req, res) => {
             ? {
                 parsed: cachedResult.parsed,
                 aiProvider: cachedResult.provider,
+                aiModel: cachedResult.model || getProviderModel(cachedResult.provider),
                 cached: true,
             }
             : null,

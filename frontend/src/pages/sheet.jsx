@@ -162,6 +162,7 @@ export default function RatingWiseRoute({flag}){
     // they render immediately and never wait on the AI prose request.
     const analytics = activeData?.analytics || currentAnalysis?.data?.analytics || null;
     const aiProvider = embeddedAnalysis?.aiProvider || currentAnalysis?.data?.aiProvider;
+    const aiModel = embeddedAnalysis?.aiModel || currentAnalysis?.data?.aiModel;
     const analysis = flag
         ? parsed?.[1]?.[selectedIndex]?.analysis
         : parsed?.[1]?.[selectedTopicIndex]?.analysis;
@@ -240,6 +241,7 @@ export default function RatingWiseRoute({flag}){
                             onRetry = {retryAnalysis}
                             selectionTitle = {selectionTitle}
                             selectionLabel = {selectionLabel}
+                            model = {aiModel}
                             provider = {aiProvider}
                         />
 

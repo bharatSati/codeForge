@@ -198,6 +198,7 @@ test("concurrent identical analyses share one generation and cache hits skip the
         return {
             parsed: ["alice, overview.", [{ rating: 800, analysis: "band" }]],
             provider: "groq",
+            model: "openai/gpt-oss-120b",
         };
     };
     const request = { key: "same-key", generate, cache, singleFlight };
@@ -216,11 +217,13 @@ test("concurrent identical analyses share one generation and cache hits skip the
     assert.equal(firstResult.cached, false);
     assert.deepEqual(firstResult.parsed, secondResult.parsed);
     assert.equal(firstResult.provider, "groq");
+    assert.equal(firstResult.model, "openai/gpt-oss-120b");
 
     const thirdResult = await getOrGenerateAnalysis(request);
     assert.equal(calls, 1);
     assert.equal(thirdResult.cached, true);
     assert.deepEqual(thirdResult.parsed, firstResult.parsed);
+    assert.equal(thirdResult.model, "openai/gpt-oss-120b");
 });
 
 test("provider failure is not cached, retries are allowed, and a valid cache survives outages", async () => {
@@ -230,7 +233,7 @@ test("provider failure is not cached, retries are allowed, and a valid cache sur
     const generate = async () => {
         attempts += 1;
         if (attempts === 1) throw new Error("all providers failed");
-        return { parsed: ["recovered", []], provider: "gemini" };
+        return { parsed: ["recovered", []], provider: "gemini", model: "gemini-3.8-flash" };
     };
     const request = { key: "retry-key", generate, cache, singleFlight };
 
@@ -245,6 +248,7 @@ test("provider failure is not cached, retries are allowed, and a valid cache sur
     assert.equal(attempts, 2);
     assert.equal(recovered.cached, false);
     assert.equal(recovered.provider, "gemini");
+    assert.equal(recovered.model, "gemini-3.8-flash");
 
     const cached = await getOrGenerateAnalysis({
         ...request,
@@ -254,5 +258,6 @@ test("provider failure is not cached, retries are allowed, and a valid cache sur
     });
     assert.equal(cached.cached, true);
     assert.equal(cached.provider, "gemini");
+    assert.equal(cached.model, "gemini-3.8-flash");
     assert.deepEqual(cached.parsed, ["recovered", []]);
 });

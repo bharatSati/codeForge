@@ -67,6 +67,12 @@ function getGeminiModel() {
     return configured.replace(/^models\//, "");
 }
 
+function getProviderModel(provider) {
+    if (provider === "groq") return getGroqModel();
+    if (provider === "gemini") return getGeminiModel();
+    return null;
+}
+
 function getTimeoutMs() {
     const configured = Number(readEnv("AI_TIMEOUT_MS"));
     return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_TIMEOUT_MS;
@@ -445,7 +451,7 @@ async function generateAnalysis({ prompt, normalise }) {
             const rawResponse = await callProvider(provider, prompt);
             const providerJson = parseJsonResponse(rawResponse);
             const parsed = normalise(providerJson);
-            return { parsed, provider };
+            return { parsed, provider, model: getProviderModel(provider) };
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             providerErrors.push({ provider, message });
@@ -607,6 +613,7 @@ module.exports = {
     getAnalysisConfigSignature,
     getAIErrorDetails,
     getConfiguredProviders,
+    getProviderModel,
     // Exported for focused tests / diagnostics.
     extractJsonText,
     parseJsonResponse,

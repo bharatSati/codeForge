@@ -170,6 +170,7 @@ function createMongoStore() {
                 value: {
                     parsed: document.parsed,
                     provider: document.provider,
+                    model: document.model || null,
                 },
                 expiresAt,
             };
@@ -183,6 +184,7 @@ function createMongoStore() {
             const fields = {
                 parsed: value.parsed,
                 provider: value.provider,
+                model: value.model || null,
                 expiresAt: new Date(expiresAt),
                 updatedAt: new Date(),
             };
@@ -361,6 +363,7 @@ async function getOrGenerateAnalysis({
         return {
             parsed: cached.parsed,
             provider: cached.provider,
+            model: cached.model || null,
             cached: true,
         };
     }
@@ -371,6 +374,7 @@ async function getOrGenerateAnalysis({
             return {
                 parsed: rechecked.parsed,
                 provider: rechecked.provider,
+                model: rechecked.model || null,
                 cached: true,
             };
         }
@@ -379,12 +383,14 @@ async function getOrGenerateAnalysis({
         const record = {
             parsed: generated.parsed,
             provider: generated.provider,
+            model: generated.model || null,
         };
         await cache.set(key, record, meta);
 
         return {
             parsed: record.parsed,
             provider: record.provider,
+            model: record.model,
             cached: false,
         };
     });
